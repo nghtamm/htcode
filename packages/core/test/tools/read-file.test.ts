@@ -67,4 +67,14 @@ describe("read_file", () => {
     expect(r2.content).toContain("offset");
     expect((await readFileTool.execute(null, ctx)).isError).toBe(true);
   });
+
+  it("errors when offset is past the end and does not mark the file as read", async () => {
+    const cwd = makeTmp();
+    writeFileSync(join(cwd, "f.txt"), "a\nb\nc\n");
+    const ctx = makeCtx(cwd);
+    const r = await readFileTool.execute({ path: "f.txt", offset: 10 }, ctx);
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain("offset 10 is past end of file (3 lines)");
+    expect(ctx.readFiles.size).toBe(0);
+  });
 });
