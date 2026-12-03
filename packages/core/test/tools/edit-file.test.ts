@@ -15,7 +15,10 @@ function setup(content: string) {
 describe("edit_file", () => {
   it("refuses to edit a file that was not read first", async () => {
     const { file, ctx } = setup("hello");
-    const r = await editFileTool.execute({ path: "f.txt", old_string: "hello", new_string: "bye" }, ctx);
+    const r = await editFileTool.execute(
+      { path: "f.txt", old_string: "hello", new_string: "bye" },
+      ctx,
+    );
     expect(r.isError).toBe(true);
     expect(readFileSync(file, "utf8")).toBe("hello");
   });
@@ -23,7 +26,10 @@ describe("edit_file", () => {
   it("errors when old_string is not found", async () => {
     const { file, ctx } = setup("hello");
     await readFileTool.execute({ path: "f.txt" }, ctx);
-    const r = await editFileTool.execute({ path: "f.txt", old_string: "zzz", new_string: "y" }, ctx);
+    const r = await editFileTool.execute(
+      { path: "f.txt", old_string: "zzz", new_string: "y" },
+      ctx,
+    );
     expect(r.isError).toBe(true);
     expect(readFileSync(file, "utf8")).toBe("hello");
   });
@@ -40,7 +46,10 @@ describe("edit_file", () => {
   it("replaces a unique match", async () => {
     const { file, ctx } = setup("hello world");
     await readFileTool.execute({ path: "f.txt" }, ctx);
-    const r = await editFileTool.execute({ path: "f.txt", old_string: "world", new_string: "$& there" }, ctx);
+    const r = await editFileTool.execute(
+      { path: "f.txt", old_string: "world", new_string: "$& there" },
+      ctx,
+    );
     expect(r.isError).toBe(false);
     expect(readFileSync(file, "utf8")).toBe("hello $& there");
   });

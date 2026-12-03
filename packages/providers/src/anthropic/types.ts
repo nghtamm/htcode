@@ -25,10 +25,7 @@ export interface ToolResultBlock {
 }
 
 export type AssistantBlock =
-  | TextBlock
-  | ThinkingBlock
-  | ToolUseBlock
-  | { type: string; [k: string]: unknown };
+  TextBlock | ThinkingBlock | ToolUseBlock | { type: string; [k: string]: unknown };
 
 export interface MessageParam {
   role: "user" | "assistant";

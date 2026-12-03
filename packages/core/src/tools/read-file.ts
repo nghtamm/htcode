@@ -37,7 +37,8 @@ export const readFileTool: Tool = {
     const limit = (obj.limit as number | undefined) ?? DEFAULT_LIMIT;
 
     const abs = resolveInsideCwd(ctx.cwd, obj.path);
-    if (abs === null) return fail(`Cannot read '${obj.path}': not found or outside the project directory.`);
+    if (abs === null)
+      return fail(`Cannot read '${obj.path}': not found or outside the project directory.`);
 
     let buf: Buffer;
     try {
@@ -52,13 +53,18 @@ export const readFileTool: Tool = {
     const total = lines.length;
     const slice = lines.slice(offset - 1, offset - 1 + limit);
     const body = slice
-      .map((l, i) => `${String(offset + i).padStart(6)}\t${l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l}`)
+      .map(
+        (l, i) =>
+          `${String(offset + i).padStart(6)}\t${l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l}`,
+      )
       .join("\n");
 
     ctx.readFiles.add(abs);
     const last = offset - 1 + slice.length;
     if (last < total) {
-      return ok(`${body}\n[${total - last} more lines. Call read_file again with offset ${last + 1} to continue.]`);
+      return ok(
+        `${body}\n[${total - last} more lines. Call read_file again with offset ${last + 1} to continue.]`,
+      );
     }
     return ok(body);
   },

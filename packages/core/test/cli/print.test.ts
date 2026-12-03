@@ -18,7 +18,12 @@ describe("formatError", () => {
 
 describe("formatEvent", () => {
   it("truncates long tool input to 120 chars", () => {
-    const line = formatEvent({ type: "tool_call", id: "1", name: "read_file", input: { p: "a".repeat(500) } });
+    const line = formatEvent({
+      type: "tool_call",
+      id: "1",
+      name: "read_file",
+      input: { p: "a".repeat(500) },
+    });
     expect(line).not.toContain("\n");
     expect(line.length).toBeLessThan(200);
   });

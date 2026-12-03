@@ -13,7 +13,10 @@ export const listFilesTool: Tool = {
     input_schema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "Directory path relative to the project directory (default '.')." },
+        path: {
+          type: "string",
+          description: "Directory path relative to the project directory (default '.').",
+        },
       },
     },
   },
@@ -25,7 +28,8 @@ export const listFilesTool: Tool = {
     }
     const p = (obj.path as string | undefined) || ".";
     const abs = resolveInsideCwd(ctx.cwd, p);
-    if (abs === null) return fail(`Cannot list '${p}': not found or outside the project directory.`);
+    if (abs === null)
+      return fail(`Cannot list '${p}': not found or outside the project directory.`);
     try {
       const entries = await readdir(abs, { withFileTypes: true });
       const names = entries
