@@ -1,12 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain .mjs hooks without type declarations
 import { checkBash } from "../.claude/hooks/pre-bash.mjs";
-// @ts-expect-error plain .mjs hooks without type declarations
 import { checkWrite } from "../.claude/hooks/pre-write.mjs";
-// @ts-expect-error plain .mjs hooks without type declarations
 import { checkDashes } from "../.claude/hooks/post-write.mjs";
-// @ts-expect-error plain .mjs hooks without type declarations
 import { needsLearnNote } from "../.claude/hooks/stop-learn.mjs";
 
 const bash = (command: string) => checkBash({ tool_input: { command } });
@@ -25,6 +21,13 @@ describe("checkBash", () => {
   });
   it("allows git add .env.example", () => {
     expect(bash("git add .env.example").block).toBe(false);
+  });
+  it("blocks an API key in a command", () => {
+    const key = "sk-ant-" + "abcdefghij12";
+    expect(bash(`curl -H "x-api-key: ${key}" https://example.com`).block).toBe(true);
+  });
+  it("allows a short sk-ant- prefix", () => {
+    expect(bash("echo sk-ant-").block).toBe(false);
   });
 });
 
