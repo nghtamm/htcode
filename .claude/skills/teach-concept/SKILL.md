@@ -22,22 +22,28 @@ Dùng khi code sắp chạm một concept AI/agent chưa có trong `docs/learn/I
 # <Tên concept>
 
 ## Keyword để tìm
+
 <từ khóa tiếng Anh, cách nhau bằng dấu phẩy>
 
 ## Giải thích ngắn
+
 <5-10 dòng tiếng Việt>
 
 ## Trong code của mình
+
 <đường dẫn:dòng, cập nhật khi code đã viết xong>
 
 ## Tài liệu gốc
+
 <link, ưu tiên tài liệu chính thức>
 
 ## Câu hỏi tự kiểm tra
+
 1. ...
 2. ...
 3. ...
 
 ## Ngày học / mốc
+
 <YYYY-MM-DD, M1>
 ```
