@@ -15,7 +15,7 @@ Lặp lại đến khi `stop_reason` không còn là `tool_use`: đó chính là
 
 ## Trong code của mình
 
-- `packages/providers/src/anthropic/types.ts:38`: `ToolDefinition`; `:13` `ToolUseBlock`; `:20` `ToolResultBlock`.
+- `packages/providers/src/anthropic/types.ts:35-39`: `ToolDefinition`; `:13-18` `ToolUseBlock`; `:20-25` `ToolResultBlock`.
 
 ## Tài liệu gốc
 
