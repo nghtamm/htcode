@@ -23,7 +23,9 @@ async function main(): Promise<void> {
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    console.error("Missing ANTHROPIC_API_KEY. Set it in your environment or in a .env file at the repo root.");
+    console.error(
+      "Missing ANTHROPIC_API_KEY. Set it in your environment or in a .env file at the repo root.",
+    );
     process.exit(1);
   }
 
@@ -37,7 +39,10 @@ async function main(): Promise<void> {
       const response = await inner(req);
       turn += 1;
       await mkdir(dir, { recursive: true });
-      await writeFile(join(dir, `${stamp}-turn${turn}.json`), JSON.stringify({ request: req, response }, null, 2));
+      await writeFile(
+        join(dir, `${stamp}-turn${turn}.json`),
+        JSON.stringify({ request: req, response }, null, 2),
+      );
       return response;
     };
   }

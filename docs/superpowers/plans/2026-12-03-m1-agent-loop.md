@@ -75,11 +75,13 @@ htcode/
 ### Task 1: Khung monorepo + git
 
 **Files:**
+
 - Create: `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `vitest.config.ts`, `.prettierrc`, `.gitignore`, `.env.example`, `.nvmrc`
 - Create: `packages/providers/{package.json,tsconfig.json,src/index.ts}`, `packages/core/{package.json,tsconfig.json,src/index.ts}`
 - Test: `packages/core/test/smoke.test.ts`
 
 **Interfaces:**
+
 - Produces: package `@htcode/providers` và `@htcode/core` (ESM, `"type": "module"`, export từ `src/index.ts`, chạy TS trực tiếp qua tsx, không bước build ở M1). Script gốc: `pnpm test` (vitest run), `pnpm typecheck` (`tsc --noEmit -p` từng package), `pnpm format`, `pnpm htcode` (`tsx packages/core/src/cli/main.ts`).
 
 - [ ] **Step 1:** `git init`, đặt `git config user.name CeleX`, `git config user.email tachibanakanade2003@gmail.com` (local). `.gitignore` gồm `node_modules/`, `.env`, `.htcode/`, `coverage/`. `.env.example` chứa `ANTHROPIC_API_KEY=`. `.nvmrc` = `22`.
@@ -91,10 +93,12 @@ htcode/
 ### Task 2: Harness của repo (CLAUDE.md, rule, hook, reviewer, teach-concept)
 
 **Files:**
+
 - Create: `CLAUDE.md`, `.claude/settings.json`, `.claude/hooks/{pre-bash.mjs,pre-write.mjs,post-write.mjs,stop-learn.mjs}`, `.claude/agents/reviewer.md`, `.claude/skills/teach-concept/SKILL.md`, `docs/learn/INDEX.md`
 - Test: `tests/hooks.test.ts`
 
 **Interfaces:**
+
 - Produces: mỗi file hook export một hàm thuần để test + phần `main` đọc JSON từ stdin. Quy ước exit: `0` cho qua, `2` chặn (lý do in ra stderr để Claude đọc).
   - `pre-bash.mjs`: `export function checkBash(input: {tool_input: {command: string}}): {block: boolean, reason?: string}`
   - `pre-write.mjs`: `export function checkWrite(input: {tool_name: "Edit"|"Write", tool_input: {file_path: string, content?: string, new_string?: string}}): {block: boolean, reason?: string}`
@@ -117,11 +121,13 @@ htcode/
 ### Task 3: `@htcode/providers` - kiểu Messages API + `createMessage` bằng `fetch`
 
 **Files:**
+
 - Create: `packages/providers/src/anthropic/types.ts`, `packages/providers/src/anthropic/client.ts`; Modify: `packages/providers/src/index.ts`
 - Create: `docs/learn/messages-api.md`, `docs/learn/function-calling.md`; Modify: `docs/learn/INDEX.md`
 - Test: `packages/providers/test/client.test.ts`
 
 **Interfaces:**
+
 - Produces (export từ `@htcode/providers`):
   - Kiểu: `TextBlock {type:"text"; text:string}`, `ThinkingBlock {type:"thinking"; thinking:string; signature?:string}` (cho phép thêm trường lạ, giữ nguyên khi gửi lại), `ToolUseBlock {type:"tool_use"; id:string; name:string; input:unknown}`, `ToolResultBlock {type:"tool_result"; tool_use_id:string; content:string; is_error?:boolean}`, `AssistantBlock = TextBlock|ThinkingBlock|ToolUseBlock|{type:string; [k:string]:unknown}`, `MessageParam {role:"user"|"assistant"; content:string|Array<TextBlock|ToolResultBlock|AssistantBlock>}`, `ToolDefinition {name; description; input_schema: object}`, `MessagesRequest {model; max_tokens; system?: string; messages: MessageParam[]; tools?: ToolDefinition[]; output_config?: {effort?: "low"|"medium"|"high"|"xhigh"|"max"}}`, `Usage {input_tokens:number; output_tokens:number; cache_read_input_tokens?:number; cache_creation_input_tokens?:number}`, `MessagesResponse {id; model; content: AssistantBlock[]; stop_reason: string; usage: Usage}`.
   - `class AnthropicHttpError extends Error { constructor(status: number, errorType: string, message: string); status: number; errorType: string }`
@@ -142,11 +148,13 @@ htcode/
 ### Task 4: Ba tool `read_file`, `list_files`, `edit_file`
 
 **Files:**
+
 - Create: `packages/core/src/tools/{types.ts,paths.ts,read-file.ts,list-files.ts,edit-file.ts,registry.ts}`
 - Create: `docs/learn/tool-design.md`; Modify: `docs/learn/INDEX.md`
 - Test: `packages/core/test/tools/{paths,read-file,list-files,edit-file,registry}.test.ts`
 
 **Interfaces:**
+
 - Consumes: `ToolDefinition` từ `@htcode/providers`.
 - Produces:
   - `interface ToolContext { cwd: string; readFiles: Set<string> }` (đường dẫn tuyệt đối đã đọc)
@@ -172,11 +180,13 @@ htcode/
 ### Task 5: Vòng lặp agent
 
 **Files:**
+
 - Create: `packages/core/src/agent/loop.ts`, `packages/core/src/agent/system-prompt.ts`; Modify: `packages/core/src/index.ts`
 - Create: `docs/learn/agent-loop.md`, `docs/learn/thinking-blocks.md`; Modify: `docs/learn/INDEX.md`
 - Test: `packages/core/test/agent/loop.test.ts`
 
 **Interfaces:**
+
 - Consumes: `createMessage`, `MessagesRequest`, `MessagesResponse`, `MessageParam`, `Usage` từ `@htcode/providers`; `Tool`, `ToolContext`, `createToolRegistry` từ Task 4.
 - Produces:
   - `type CreateMessageFn = (req: MessagesRequest) => Promise<MessagesResponse>`
@@ -205,10 +215,12 @@ htcode/
 ### Task 6: CLI `htcode` + chế độ debug JSON
 
 **Files:**
+
 - Create: `packages/core/src/cli/{args.ts,print.ts,main.ts}`
 - Test: `packages/core/test/cli/args.test.ts`, `packages/core/test/cli/print.test.ts`
 
 **Interfaces:**
+
 - Consumes: `runAgent`, `buildSystemPrompt`, `defaultTools` (Task 4, 5); `createMessage`, `AnthropicHttpError` (Task 3).
 - Produces:
   - `parseArgs(argv: string[]): { prompt: string; cwd: string; model: string; effort: "low"|"medium"|"high"|"xhigh"|"max"; maxTurns: number; debug: boolean } | { error: string }`. Cờ: `--cwd <dir>` (mặc định `process.cwd()`), `--model <id>` (mặc định `claude-haiku-5-5`), `--effort <level>` (mặc định `low`), `--max-turns <n>` (mặc định `25`), `--debug`. Prompt là phần còn lại nối bằng dấu cách.
@@ -226,10 +238,12 @@ htcode/
 ### Task 7: Tiêu chí xong M1 trên repo mẫu
 
 **Files:**
+
 - Create: `fixtures/m1-sample/{package.json,src/sum.js,test/sum.test.js,README.md}`
 - Modify: `docs/learn/INDEX.md` (nếu phát sinh concept), `CLAUDE.md` (mốc hiện tại -> M2 khi xong)
 
 **Interfaces:**
+
 - Consumes: CLI từ Task 6.
 
 - [ ] **Step 1:** Tạo repo mẫu không phụ thuộc gì: `src/sum.js` export `sum(a, b)` với lỗi cố ý (`return a - b`); `test/sum.test.js` dùng `node:test` + `node:assert` kiểm `sum(2, 3) === 5`; script `"test": "node --test"`. README ghi cách khôi phục lỗi (`git checkout fixtures/m1-sample`).

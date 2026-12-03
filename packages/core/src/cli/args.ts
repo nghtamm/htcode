@@ -23,7 +23,12 @@ export function parseArgs(argv: string[]): CliOptions | { error: string } {
     const arg = argv[i]!;
     if (arg === "--debug") {
       debug = true;
-    } else if (arg === "--cwd" || arg === "--model" || arg === "--effort" || arg === "--max-turns") {
+    } else if (
+      arg === "--cwd" ||
+      arg === "--model" ||
+      arg === "--effort" ||
+      arg === "--max-turns"
+    ) {
       const value = argv[++i];
       if (value === undefined) return { error: `Missing value for ${arg}` };
       if (arg === "--cwd") cwd = value;
@@ -47,7 +52,10 @@ export function parseArgs(argv: string[]): CliOptions | { error: string } {
 
   const prompt = rest.join(" ").trim();
   if (prompt === "") {
-    return { error: 'Usage: htcode [--cwd <dir>] [--model <id>] [--effort <level>] [--max-turns <n>] [--debug] "<prompt>"' };
+    return {
+      error:
+        'Usage: htcode [--cwd <dir>] [--model <id>] [--effort <level>] [--max-turns <n>] [--debug] "<prompt>"',
+    };
   }
   return { prompt, cwd, model, effort, maxTurns, debug };
 }

@@ -24,7 +24,10 @@ export const editFileTool: Tool = {
       type: "object",
       properties: {
         path: { type: "string", description: "File path relative to the project directory." },
-        old_string: { type: "string", description: "Exact text to replace. Must appear exactly once." },
+        old_string: {
+          type: "string",
+          description: "Exact text to replace. Must appear exactly once.",
+        },
         new_string: { type: "string", description: "Replacement text." },
       },
       required: ["path", "old_string", "new_string"],
@@ -32,30 +35,43 @@ export const editFileTool: Tool = {
   },
   async execute(input, ctx) {
     const obj = asObject(input);
-    if (!obj) return fail("Invalid input: expected an object with 'path', 'old_string' and 'new_string'.");
+    if (!obj)
+      return fail("Invalid input: expected an object with 'path', 'old_string' and 'new_string'.");
     if (typeof obj.path !== "string" || obj.path === "") {
       return fail("Invalid input: 'path' must be a non-empty string.");
     }
     if (typeof obj.old_string !== "string" || obj.old_string === "") {
       return fail("Invalid input: 'old_string' must be a non-empty string.");
     }
-    if (typeof obj.new_string !== "string") return fail("Invalid input: 'new_string' must be a string.");
-    const { path, old_string: oldStr, new_string: newStr } = obj as {
+    if (typeof obj.new_string !== "string")
+      return fail("Invalid input: 'new_string' must be a string.");
+    const {
+      path,
+      old_string: oldStr,
+      new_string: newStr,
+    } = obj as {
       path: string;
       old_string: string;
       new_string: string;
     };
 
     const abs = resolveInsideCwd(ctx.cwd, path);
-    if (abs === null) return fail(`Cannot edit '${path}': not found or outside the project directory.`);
-    if (!ctx.readFiles.has(abs)) return fail(`You must read '${path}' with read_file before editing it.`);
+    if (abs === null)
+      return fail(`Cannot edit '${path}': not found or outside the project directory.`);
+    if (!ctx.readFiles.has(abs))
+      return fail(`You must read '${path}' with read_file before editing it.`);
 
     try {
       const text = await readFile(abs, "utf8");
       const n = countMatches(text, oldStr);
-      if (n === 0) return fail(`old_string not found in '${path}'. Re-read the file and copy the text exactly.`);
+      if (n === 0)
+        return fail(
+          `old_string not found in '${path}'. Re-read the file and copy the text exactly.`,
+        );
       if (n > 1) {
-        return fail(`old_string matches ${n} times in '${path}'. Include more surrounding context so it matches exactly once.`);
+        return fail(
+          `old_string matches ${n} times in '${path}'. Include more surrounding context so it matches exactly once.`,
+        );
       }
       const i = text.indexOf(oldStr);
       await writeFile(abs, text.slice(0, i) + newStr + text.slice(i + oldStr.length), "utf8");

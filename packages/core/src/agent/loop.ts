@@ -47,7 +47,9 @@ function isToolUse(block: { type: string }): block is ToolUseBlock {
 
 function textOf(content: MessagesResponse["content"]): string {
   return content
-    .filter((b): b is { type: "text"; text: string } => b.type === "text" && typeof b.text === "string")
+    .filter(
+      (b): b is { type: "text"; text: string } => b.type === "text" && typeof b.text === "string",
+    )
     .map((b) => b.text)
     .join("");
 }

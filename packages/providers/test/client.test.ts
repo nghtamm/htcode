@@ -15,7 +15,13 @@ function jsonResponse(status: number, body: unknown): Response {
 describe("createMessage", () => {
   it("sends the right url, method, headers and body", async () => {
     const f = vi.fn(async () =>
-      jsonResponse(200, { id: "1", model: "m", content: [], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }),
+      jsonResponse(200, {
+        id: "1",
+        model: "m",
+        content: [],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
     );
     await createMessage(req, { apiKey: "k", fetch: f as unknown as typeof fetch });
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
@@ -48,9 +54,15 @@ describe("createMessage", () => {
 
   it("throws AnthropicHttpError on 401 with parsed error body", async () => {
     const f = vi.fn(async () =>
-      jsonResponse(401, { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }),
+      jsonResponse(401, {
+        type: "error",
+        error: { type: "authentication_error", message: "invalid x-api-key" },
+      }),
     );
-    const err = await createMessage(req, { apiKey: "k", fetch: f as unknown as typeof fetch }).catch((e) => e);
+    const err = await createMessage(req, {
+      apiKey: "k",
+      fetch: f as unknown as typeof fetch,
+    }).catch((e) => e);
     expect(err).toBeInstanceOf(AnthropicHttpError);
     expect(err.status).toBe(401);
     expect(err.errorType).toBe("authentication_error");
@@ -59,7 +71,10 @@ describe("createMessage", () => {
 
   it("throws errorType unknown on non-JSON error body", async () => {
     const f = vi.fn(async () => jsonResponse(529, "<html>overloaded</html>"));
-    const err = await createMessage(req, { apiKey: "k", fetch: f as unknown as typeof fetch }).catch((e) => e);
+    const err = await createMessage(req, {
+      apiKey: "k",
+      fetch: f as unknown as typeof fetch,
+    }).catch((e) => e);
     expect(err).toBeInstanceOf(AnthropicHttpError);
     expect(err.status).toBe(529);
     expect(err.errorType).toBe("unknown");
@@ -69,7 +84,10 @@ describe("createMessage", () => {
     const f = vi.fn(async () => {
       throw new TypeError("fetch failed");
     });
-    const err = await createMessage(req, { apiKey: "k", fetch: f as unknown as typeof fetch }).catch((e) => e);
+    const err = await createMessage(req, {
+      apiKey: "k",
+      fetch: f as unknown as typeof fetch,
+    }).catch((e) => e);
     expect(err).toBeInstanceOf(AnthropicHttpError);
     expect(err.status).toBe(0);
     expect(err.errorType).toBe("network_error");

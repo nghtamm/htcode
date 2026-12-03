@@ -55,7 +55,8 @@ function assertPaired(messages: MessageParam[]) {
   }
   for (const m of messages) {
     if (m.role === "assistant" && Array.isArray(m.content)) {
-      for (const b of m.content) if (b.type === "tool_use") expect(results.has(b.id as string)).toBe(true);
+      for (const b of m.content)
+        if (b.type === "tool_use") expect(results.has(b.id as string)).toBe(true);
     }
   }
 }
