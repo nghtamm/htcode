@@ -11,6 +11,9 @@ export function checkBash(input) {
   if (/\bgit\s+add\b/.test(command) && ENV_FILE.test(command)) {
     return { block: true, reason: "Khong git add file .env (chi .env.example duoc phep)." };
   }
+  if (/sk-ant-[A-Za-z0-9_-]{10,}/.test(command)) {
+    return { block: true, reason: "Khong de API key trong lenh bash." };
+  }
   return { block: false };
 }
 
