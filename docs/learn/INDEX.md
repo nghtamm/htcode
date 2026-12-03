@@ -4,3 +4,5 @@ Mỗi concept AI/agent có một file trong thư mục này (khung: xem skill `t
 
 | STT | Concept | File | Mốc | Ngày |
 |---|---|---|---|---|
+| 1 | Messages API | messages-api.md | M1 | 2026-12-03 |
+| 2 | Function calling (tool use) | function-calling.md | M1 | 2026-12-03 |
