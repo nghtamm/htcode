@@ -65,4 +65,16 @@ describe("edit_file", () => {
     const r3 = await editFileTool.execute({ path: "f", old_string: "", new_string: "b" }, ctx);
     expect(r3.isError).toBe(true);
   });
+
+  it("counts overlapping matches", async () => {
+    const { file, ctx } = setup("aaa");
+    await readFileTool.execute({ path: "f.txt" }, ctx);
+    const r = await editFileTool.execute(
+      { path: "f.txt", old_string: "aa", new_string: "ab" },
+      ctx,
+    );
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain("2 times");
+    expect(readFileSync(file, "utf8")).toBe("aaa");
+  });
 });

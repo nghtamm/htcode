@@ -9,7 +9,7 @@ function countMatches(text: string, needle: string): number {
     const i = text.indexOf(needle, from);
     if (i === -1) return count;
     count++;
-    from = i + needle.length;
+    from = i + 1;
   }
 }
 
