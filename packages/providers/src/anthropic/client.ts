@@ -39,7 +39,10 @@ export async function createMessage(
       body: JSON.stringify(req),
     });
   } catch (e) {
-    throw new AnthropicHttpError(0, "network_error", e instanceof Error ? e.message : String(e));
+    let message = e instanceof Error ? e.message : String(e);
+    const code = e instanceof Error ? (e.cause as { code?: unknown } | undefined)?.code : undefined;
+    if (typeof code === "string") message += ` (${code})`;
+    throw new AnthropicHttpError(0, "network_error", message);
   }
 
   const text = await res.text();

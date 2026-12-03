@@ -92,4 +92,15 @@ describe("createMessage", () => {
     expect(err.status).toBe(0);
     expect(err.errorType).toBe("network_error");
   });
+
+  it("keeps the network error cause code in the message", async () => {
+    const f = vi.fn(async () => {
+      throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+    });
+    const err = await createMessage(req, {
+      apiKey: "k",
+      fetch: f as unknown as typeof fetch,
+    }).catch((e) => e);
+    expect(err.message).toBe("fetch failed (ENOTFOUND)");
+  });
 });
