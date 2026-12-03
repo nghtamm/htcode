@@ -10,12 +10,12 @@ Agent chỉ là một vòng lặp: gửi `messages` + định nghĩa tool lên m
 Quy tắc ghép cặp: mỗi `tool_use` phải có đúng một `tool_result` cùng `tool_use_id`. Toàn bộ `tool_result` của một lượt nằm trong MỘT message `user`, theo đúng thứ tự `tool_use`. Thiếu hoặc lệch thì API trả lỗi 400.
 Điều kiện dừng theo `stop_reason`: `end_turn`/`stop_sequence` là xong; `max_tokens` là bị cắt giữa chừng (có thể có `tool_use` dở dang nên KHÔNG chạy tool); `refusal` là model từ chối; giá trị khác thì ghi nhận là "other" và giữ giá trị gốc để gỡ lỗi.
 Tool lỗi (không tồn tại, ném exception) không làm sập vòng lặp: trả `tool_result` với `is_error: true` để model tự sửa ở lượt sau.
-Giới hạn lượt (`maxTurns`) chặn vòng lặp vô hạn và tốn tiền. Khi chạm giới hạn vẫn phải chạy nốt tool của lượt cuối và thêm `tool_result` để lịch sử không có `tool_use` mồ côi.
+Giới hạn lượt (`maxTurns`) chặn vòng lặp vô hạn và tốn tiền. Khi chạm giới hạn, yêu cầu bắt buộc là mọi `tool_use` đều có `tool_result` để lịch sử không có `tool_use` mồ côi. Có hai cách: chạy nốt tool của lượt cuối (kết quả model không bao giờ được thấy), hoặc trả `tool_result` giả với `is_error: true` (ví dụ "not executed: turn limit") mà không chạy tool. htcode M1 chọn cách chạy nốt tool.
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts`: `runAgent`.
-- `packages/core/src/agent/system-prompt.ts`: `buildSystemPrompt`.
+- `packages/core/src/agent/loop.ts:57-127`: `runAgent` (vòng lặp `while` ở `:77`, chạy tool và gói `tool_result` ở `:109-122`, chạm giới hạn lượt ở `:125-126`).
+- `packages/core/src/agent/system-prompt.ts:1`: `buildSystemPrompt`.
 
 ## Tài liệu gốc
 

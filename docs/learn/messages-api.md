@@ -15,8 +15,8 @@ Block lạ (type chưa biết) và block `thinking` có `signature` phải giữ
 
 ## Trong code của mình
 
-- `packages/providers/src/anthropic/types.ts:44`: `MessagesRequest` và các kiểu block.
-- `packages/providers/src/anthropic/client.ts:23`: `createMessage` gọi bằng `fetch`; `:3` `AnthropicHttpError`.
+- `packages/providers/src/anthropic/types.ts:41-48`: `MessagesRequest`; `:1-33` các kiểu block và `MessageParam`; `:57-63` `MessagesResponse`.
+- `packages/providers/src/anthropic/client.ts:23-62`: `createMessage` gọi bằng `fetch`; `:3-12` `AnthropicHttpError`.
 
 ## Tài liệu gốc
 
