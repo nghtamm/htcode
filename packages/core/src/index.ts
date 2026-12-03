@@ -4,3 +4,12 @@ export { readFileTool } from "./tools/read-file.js";
 export { listFilesTool } from "./tools/list-files.js";
 export { editFileTool } from "./tools/edit-file.js";
 export { createToolRegistry, defaultTools } from "./tools/registry.js";
+export { runAgent } from "./agent/loop.js";
+export type {
+  AgentEvent,
+  AgentResult,
+  CreateMessageFn,
+  RunAgentOptions,
+  StopReason,
+} from "./agent/loop.js";
+export { buildSystemPrompt } from "./agent/system-prompt.js";
