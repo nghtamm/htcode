@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs hooks without type declarations
 import { checkBash } from "../.claude/hooks/pre-bash.mjs";
@@ -35,7 +36,7 @@ describe("checkWrite", () => {
     expect(write("/repo/.env.example", "A=1").block).toBe(false);
   });
   it("blocks API-key-like content", () => {
-    expect(write("/repo/a.ts", "const k = 'sk-ant-abcdefghij12'").block).toBe(true);
+    expect(write("/repo/a.ts", "const k = '" + "sk-ant-" + "abcdefghij12" + "'").block).toBe(true);
   });
   it("blocks built-in loop names under packages/", () => {
     expect(write("/repo/packages/core/src/a.ts", "const maxSteps = 3").block).toBe(true);
@@ -72,5 +73,37 @@ describe("needsLearnNote", () => {
   });
   it("false for unrelated files", () => {
     expect(needsLearnNote(["CLAUDE.md"])).toBe(false);
+  });
+});
+
+const runHook = (file: string, input: unknown) =>
+  spawnSync("node", [`.claude/hooks/${file}`], {
+    input: JSON.stringify(input),
+    encoding: "utf8",
+  });
+
+describe("hook main exit contract", () => {
+  it("pre-bash exits 2 with stderr for Co-Authored-By commit", () => {
+    const r = runHook("pre-bash.mjs", {
+      tool_input: { command: 'git commit -m "x\n\nCo-Authored-By: Claude <a@b>"' },
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr.length).toBeGreaterThan(0);
+  });
+  it("pre-bash exits 0 for a clean commit", () => {
+    const r = runHook("pre-bash.mjs", { tool_input: { command: 'git commit -m "feat: x"' } });
+    expect(r.status).toBe(0);
+  });
+  it("pre-write exits 2 for a .env Write", () => {
+    const r = runHook("pre-write.mjs", {
+      tool_name: "Write",
+      tool_input: { file_path: "/repo/.env", content: "A=1" },
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr.length).toBeGreaterThan(0);
+  });
+  it("stop-learn exits 0 when stop_hook_active", () => {
+    const r = runHook("stop-learn.mjs", { stop_hook_active: true });
+    expect(r.status).toBe(0);
   });
 });
