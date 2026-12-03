@@ -1,1 +1,6 @@
 .superpowers/
+node_modules/
+.env
+.htcode/
+coverage/
+.DS_Store
