@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 /**
  * Resolves `p` against `cwd` and follows symlinks. Returns the real absolute
@@ -10,7 +10,7 @@ export function resolveInsideCwd(cwd: string, p: string): string | null {
     const realCwd = realpathSync(cwd);
     const real = realpathSync(resolve(realCwd, p));
     const rel = relative(realCwd, real);
-    if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return null;
+    if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return null;
     return real;
   } catch {
     return null;

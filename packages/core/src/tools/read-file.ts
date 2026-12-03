@@ -51,6 +51,9 @@ export const readFileTool: Tool = {
     const lines = buf.toString("utf8").split("\n");
     if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
     const total = lines.length;
+    if (offset > 1 && offset > total) {
+      return fail(`offset ${offset} is past end of file (${total} lines)`);
+    }
     const slice = lines.slice(offset - 1, offset - 1 + limit);
     const body = slice
       .map(
