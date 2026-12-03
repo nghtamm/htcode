@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMessage } from "@htcode/providers";
@@ -21,6 +21,12 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const cwd = resolve(args.cwd);
+  if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
+    console.error(`Error: --cwd is not a directory: ${args.cwd}`);
+    process.exit(1);
+  }
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     console.error(
@@ -35,7 +41,7 @@ async function main(): Promise<void> {
   const result = await runAgent({
     createMessage: send,
     tools: defaultTools(),
-    cwd: resolve(args.cwd),
+    cwd,
     prompt: args.prompt,
     model: args.model,
     maxTokens: MAX_TOKENS,
