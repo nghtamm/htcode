@@ -1,0 +1,58 @@
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AnthropicHttpError, type MessagesRequest, type MessagesResponse } from "@htcode/providers";
+import { describe, expect, it, vi } from "vitest";
+import { withDebugLog } from "../../src/cli/debug-log.js";
+
+const req = { model: "m", max_tokens: 1, messages: [] } as unknown as MessagesRequest;
+const res = { id: "msg_1", content: [] } as unknown as MessagesResponse;
+
+function tmp(): string {
+  return join(mkdtempSync(join(tmpdir(), "htcode-dbg-")), "nested", "debug");
+}
+
+function readAll(dir: string): unknown[] {
+  return readdirSync(dir)
+    .sort()
+    .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
+}
+
+describe("withDebugLog", () => {
+  it("writes {request, response} on success", async () => {
+    const dir = tmp();
+    const send = withDebugLog(async () => res, dir);
+    expect(await send(req)).toBe(res);
+    expect(readAll(dir)).toEqual([{ request: req, response: res }]);
+  });
+
+  it("writes {request, error} on API error and rethrows the same error", async () => {
+    const dir = tmp();
+    const err = new AnthropicHttpError(429, "rate_limit_error", "slow down");
+    const send = withDebugLog(async () => {
+      throw err;
+    }, dir);
+    await expect(send(req)).rejects.toBe(err);
+    expect(readAll(dir)).toEqual([
+      {
+        request: req,
+        error: { status: 429, errorType: "rate_limit_error", message: "slow down" },
+      },
+    ]);
+  });
+
+  it("does not throw and warns once when the write fails", async () => {
+    const warn = vi.fn();
+    const send = withDebugLog(
+      async () => res,
+      tmp(),
+      async () => {
+        throw new Error("disk full");
+      },
+      warn,
+    );
+    expect(await send(req)).toBe(res);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("debug log write failed: disk full");
+  });
+});

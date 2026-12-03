@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMessage } from "@htcode/providers";
 import { runAgent, type CreateMessageFn } from "../agent/loop.js";
 import { defaultTools } from "../tools/registry.js";
 import { parseArgs } from "./args.js";
+import { withDebugLog } from "./debug-log.js";
 import { formatError, formatEvent } from "./print.js";
 
 const MAX_TOKENS = 16000;
@@ -30,22 +30,7 @@ async function main(): Promise<void> {
   }
 
   let send: CreateMessageFn = (req) => createMessage(req, { apiKey });
-  if (args.debug) {
-    const inner = send;
-    const dir = join(repoRoot, ".htcode", "debug");
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    let turn = 0;
-    send = async (req) => {
-      const response = await inner(req);
-      turn += 1;
-      await mkdir(dir, { recursive: true });
-      await writeFile(
-        join(dir, `${stamp}-turn${turn}.json`),
-        JSON.stringify({ request: req, response }, null, 2),
-      );
-      return response;
-    };
-  }
+  if (args.debug) send = withDebugLog(send, join(repoRoot, ".htcode", "debug"));
 
   const result = await runAgent({
     createMessage: send,
