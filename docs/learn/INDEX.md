@@ -7,3 +7,5 @@ Mỗi concept AI/agent có một file trong thư mục này (khung: xem skill `t
 | 1 | Messages API | messages-api.md | M1 | 2026-12-03 |
 | 2 | Function calling (tool use) | function-calling.md | M1 | 2026-12-03 |
 | 3 | Thiết kế tool | tool-design.md | M1 | 2026-12-03 |
+| 4 | Vòng lặp agent | agent-loop.md | M1 | 2026-12-03 |
+| 5 | Thinking block và effort | thinking-blocks.md | M1 | 2026-12-03 |
