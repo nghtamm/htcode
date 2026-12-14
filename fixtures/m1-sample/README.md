@@ -1,18 +1,18 @@
 # m1-sample
 
-Repo mau dung cho tieu chi xong M1 cua htcode.
+Sample repo for htcode's M1 done criteria.
 
-Loi trong `src/sum.js` la **co y**: ham `sum` tra ve `a - b` thay vi `a + b`.
-Test `test/sum.test.js` se FAIL vi `sum(2, 3)` tra ve `-1`, khong phai `5`.
+The bug in `src/sum.js` is **intentional**: `sum` returns `a - b` instead of `a + b`.
+`test/sum.test.js` FAILS because `sum(2, 3)` returns `-1`, not `5`.
 
-Chay test:
+Run the test:
 
 ```sh
 cd fixtures/m1-sample
 npm test
 ```
 
-Khoi phuc loi de dung lai repo mau (chay tu thu muc goc htcode):
+Restore the bug to reuse the sample repo (run from the htcode root):
 
 ```sh
 git checkout fixtures/m1-sample

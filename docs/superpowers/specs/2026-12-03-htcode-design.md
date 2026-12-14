@@ -1,277 +1,281 @@
-# htcode - Thiết kế
+# htcode - Design
 
-|              |                                                                                                    |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| Ngày         | 2026-12-03                                                                                         |
-| Trạng thái   | Đã duyệt (2026-12-03)                                                                              |
-| Tác giả      | CeleX (quyết định), Claude (soạn)                                                                  |
-| Tài liệu nền | `RabilooDev/repo/reports/Tính năng coding agent 2026.md` (report nghiên cứu 18 coding agent, 2026) |
+|          |                                                                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| Date     | 2026-12-03                                                                                           |
+| Status   | Approved (2026-12-03)                                                                                |
+| Authors  | CeleX (decisions), Claude (drafting)                                                                 |
+| Base doc | `RabilooDev/repo/reports/Tính năng coding agent 2026.md` (research report on 18 coding agents, 2026) |
 
-## 1. Ý định và lý do
+## 1. Intent and rationale
 
-htcode là một **app desktop dựng lại phần lõi của Claude Code** (coding agent có giao diện, tương tự tab Code của Claude Desktop hay Codex app), làm một mình, **với mục đích học**.
+htcode is a **desktop app that rebuilds the core of Claude Code** (a coding agent with a GUI, similar to the Code tab of Claude Desktop or the Codex app), built solo, **for learning**.
 
-Lý do: tác giả đã thành thạo phía _cấu hình_ coding agent (harness: CLAUDE.md, rules, agents, skills, hooks, kiểm soát chất lượng) qua các codebase `base` và `postef_system`, nhưng chưa từng _xây_ runtime của một agent. Mọi ràng buộc trong các harness đó hiện dựa vào việc model tự giác tuân theo, và chưa được đo lường. htcode để hiểu từ bên trong: function calling, vòng lặp agent, tool, hook, MCP, quyền, cache, quản lý context, và sau cùng là hỗ trợ nhiều provider.
+Rationale: the author is fluent on the _configuration_ side of coding agents (harness: CLAUDE.md, rules, agents, skills, hooks, quality control) via the `base` and `postef_system` codebases, but has never _built_ an agent runtime. Every constraint in those harnesses currently relies on the model voluntarily complying, and is not measured. htcode is for understanding from the inside: function calling, the agent loop, tools, hooks, MCP, permissions, caching, context management, and finally multi-provider support.
 
-htcode **không** nhằm thay Claude Code trong công việc hằng ngày. Agent tự viết dự kiến sẽ kém Claude Code. Đó là chấp nhận được.
+htcode does **not** aim to replace Claude Code for daily work. The self-written agent is expected to be worse than Claude Code. That is acceptable.
 
-## 2. Mục tiêu, phi mục tiêu, anti-goal
+## 2. Goals, non-goals, anti-goals
 
-**Mục tiêu**
+**Goals**
 
-- Tự viết lõi agent (vòng lặp, tool, quyền, hook, cache, nén context, subagent, MCP client) trên Messages API của Anthropic.
-- App desktop dùng được trọn một tác vụ code thật mà không cần mở terminal.
-- Có sổ tay học tập: mỗi concept AI mới đều có tài liệu đi kèm, nối với dòng code tương ứng.
-- Kiến trúc mở cho nhiều provider: nhiều model (Claude, sau đó GPT, Gemini, model local) chạy trên agent tự viết, và giai đoạn cuối là cắm được agent có sẵn (Claude Code, Codex) qua adapter.
+- Write the agent core yourself (loop, tools, permissions, hooks, cache, context compaction, subagents, MCP client) on Anthropic's Messages API.
+- A desktop app that can complete a real coding task end to end without opening a terminal.
+- A learning notebook: every new AI concept has an accompanying doc, linked to the corresponding lines of code.
+- Architecture open to multiple providers: multiple models (Claude, then GPT, Gemini, local models) running on the self-written agent, and in the final phase, plugging in existing agents (Claude Code, Codex) via adapters.
 
-**Phi mục tiêu (không làm trong bản học tập, mở lại sau M7 chỉ khi quyết định rõ ràng)**
+**Non-goals (not done in the learning version; reopen after M7 only by explicit decision)**
 
 - Auto-mode classifier.
-- Tự viết sandbox của OS (được dùng `sandbox-runtime` có sẵn, xem 4.7).
-- Cloud session, remote control, mobile.
+- Writing an OS sandbox yourself (using the existing `sandbox-runtime` is allowed, see 4.7).
+- Cloud sessions, remote control, mobile.
 - Plugin marketplace.
-- ToolSearch (nạp tool trễ).
+- ToolSearch (deferred tool loading).
 - LSP.
 - Computer use, iOS simulator.
-- Embeddings / vector index cho codebase. Dùng grep + đọc file.
-- Snapshot toàn repo mỗi tin nhắn. Chỉ snapshot file mà Edit/Write chạm tới.
-- Đủ khoảng 35 loại hook. Chỉ làm `PreToolUse`, `PostToolUse`, `Stop`.
-- Chế độ quyền `auto` và `dontAsk`.
-- Đa provider model trước khi xong lõi với Claude.
+- Embeddings / vector index for the codebase. Use grep + file reads.
+- Whole-repo snapshot per message. Only snapshot files touched by Edit/Write.
+- All ~35 hook types. Only `PreToolUse`, `PostToolUse`, `Stop`.
+- Permission modes `auto` and `dontAsk`.
+- Multiple model providers before the core is done with Claude.
 
-**Anti-goal (thất bại dù chạy được)**
+**Anti-goals (failure even if it runs)**
 
-- Claude Code viết hết mà tác giả không hiểu phần lõi. Đo bằng: sổ tay `docs/learn/` thiếu concept, hoặc tác giả không trả lời được câu hỏi tự kiểm tra.
-- Dùng vòng lặp có sẵn của SDK (Anthropic Tool Runner, Vercel AI SDK `maxSteps`/`stopWhen`) thay vì tự viết.
-- Đốt hết credit vì không có cache hoặc trần chi phí.
-- Các lỗi người dùng ghét nhất ở agent thương mại: chi phí mù mờ, đổi model ngầm, ghi file không review và không hoàn tác được, nén context mà không cho biết đã bỏ gì, tiến trình nền chạy mãi, secret lộ qua argv/env của tiến trình con.
+- Claude Code writes everything and the author does not understand the core. Measured by: the `docs/learn/` notebook is missing concepts, or the author cannot answer the self-check questions.
+- Using an SDK's built-in loop (Anthropic Tool Runner, Vercel AI SDK `maxSteps`/`stopWhen`) instead of writing it yourself.
+- Burning all credit due to no cache or cost cap.
+- The bugs users hate most in commercial agents: opaque cost, silent model switching, file writes that are not reviewed and cannot be undone, context compaction without saying what was dropped, background processes running forever, secrets leaking via child-process argv/env.
 
-## 3. Ràng buộc
+## 3. Constraints
 
-- **Một người làm**, bán thời gian (khoảng 10 giờ/tuần). Ước lượng tổng: 3 đến 5 tháng tới hết M7 (ước lượng thô).
-- **Cách làm việc**: Claude Code viết code, tác giả đọc lại. Mỗi concept AI mới phải có tài liệu học (mục 6).
-- **Ngân sách**: app chạy thử bằng 100 USD/tháng API credit của gói Claude Max (không cộng dồn, hết hạn cuối kỳ). Claude Code dùng để phát triển tính vào gói Max, tách riêng. Credit không dùng được cho Claude Code.
-- **Đa nền tảng**: hướng tới macOS, Windows, Linux. M1-M7 đạt tiêu chí "xong" trên macOS (thêm Linux nếu tiện). Code giữ sạch về đường dẫn, xuống dòng và tiến trình để chạy được trên Windows, nhưng kiểm tra kỹ Windows sau M7. Trên Windows, tool `bash` chạy bằng **Git Bash** (cùng cú pháp bash, chỉ cần một bộ tách lệnh), không có sandbox, chỉ duyệt từng lệnh.
-- **Repo chỉ local**, chưa đưa lên GitHub. Vị trí: `~/Documents/dev/htcode`.
-- Không dùng chữ "Claude" trong tên sản phẩm (thương hiệu của Anthropic).
+- **Solo**, part time (about 10 hours/week). Total estimate: 3 to 5 months through M7 (rough estimate).
+- **Way of working**: Claude Code writes code, the author reviews it. Every new AI concept must have a learning doc (section 6).
+- **Budget**: the app is tested with the 100 USD/month API credit from the Claude Max plan (does not roll over, expires at period end). Claude Code used for development is billed to the Max plan, separately. The credit cannot be used for Claude Code.
+- **Cross-platform**: targets macOS, Windows, Linux. M1-M7 meet the "done" criteria on macOS (plus Linux if convenient). Code stays clean regarding paths, line endings and processes so it can run on Windows, but Windows is tested thoroughly after M7. On Windows, the `bash` tool runs via **Git Bash** (same bash syntax, only one command splitter needed), with no sandbox, only per-command approval.
+- **Public repo** on GitHub (`nghtamm/htcode`). Location: `~/Documents/dev/htcode`.
+- Do not use the word "Claude" in the product name (Anthropic trademark).
 
-## 4. Các hướng đã cân nhắc và quyết định
+## 4. Options considered and decisions
 
-### 4.1 Hướng tổng thể
+### 4.1 Overall approach
 
-| Hướng                    | Mô tả                                                                                | Đánh giá                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| A. Tự viết agent (chọn)  | Lõi agent tự viết, gọi model qua API                                                 | Học được gần như toàn bộ phần AI                                             |
-| B. Bọc agent có sẵn      | UI điều khiển Claude Code/Codex qua Agent SDK, app-server, ACP (kiểu T3 Code)        | Nhanh có sản phẩm tốt, nhưng phần AI là hộp đen. Học được khoảng một phần ba |
-| A + chỗ cắm cho B (chọn) | Làm A, thiết kế sẵn interface `AgentAdapter` để giai đoạn cuối cắm thêm agent có sẵn | Đúng mục tiêu học, giữ đường tới mục tiêu cuối "nhiều provider"              |
+| Approach                      | Description                                                                                  | Assessment                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| A. Write own agent (chosen)   | Self-written agent core, calls models via API                                                | Learn almost all of the AI part                                           |
+| B. Wrap an existing agent     | UI drives Claude Code/Codex via Agent SDK, app-server, ACP (T3 Code style)                   | Good product fast, but the AI part is a black box. Learn about one third  |
+| A + plug point for B (chosen) | Do A, design an `AgentAdapter` interface up front so existing agents can be plugged in later | Fits the learning goal, keeps the path to the final "multi-provider" goal |
 
-Lý do: mục tiêu là học, nên chọn A. Nhóm sản phẩm desktop hiện nay đa số đi B vì họ làm sản phẩm để bán, còn các agent mã nguồn mở (pi, OpenCode, Cline, Crush, Goose) đi A và là tài liệu học tốt nhất. Zed và OpenHands đang làm cả hai.
+Rationale: the goal is learning, so choose A. Most current desktop products go B because they build products to sell, while open-source agents (pi, OpenCode, Cline, Crush, Goose) go A and are the best learning material. Zed and OpenHands do both.
 
-### 4.2 Ngôn ngữ lõi: **TypeScript**
+### 4.2 Core language: **TypeScript**
 
-Đã cân nhắc Go, Rust, Python, Dart. TypeScript: một ngôn ngữ cho cả lõi và UI, SDK chính thức của Anthropic và MCP tốt nhất, nhiều code mẫu nhất (pi, OpenCode, Gemini CLI), gần JS/Dart tác giả đã biết. Rust bị loại cho giai đoạn này (không có SDK Anthropic chính thức, học song song chậm cả hai). Muốn học Rust thì viết lại một phần lõi sau M7 như bài tập riêng.
+Considered Go, Rust, Python, Dart. TypeScript: one language for both core and UI, the best official Anthropic and MCP SDKs, the most sample code (pi, OpenCode, Gemini CLI), close to JS/Dart which the author already knows. Rust is ruled out for this phase (no official Anthropic SDK, learning both in parallel slows both). To learn Rust, rewrite part of the core after M7 as a separate exercise.
 
-### 4.3 UI desktop: **Electron + React**
+### 4.3 Desktop UI: **Electron + React**
 
-Đã cân nhắc Flutter desktop, Tauri + React, Tauri + Dioxus/Leptos, GUI native Rust. Electron + React: cùng TS với lõi, có xterm.js và thư viện diff/editor, là con đường OpenCode, Goose, OpenHands, T3 Code đều đi. Tauri bị loại vì UI vẫn phải là React, và OpenCode đã bỏ Tauri vì webview và sidecar.
+Considered Flutter desktop, Tauri + React, Tauri + Dioxus/Leptos, native Rust GUI. Electron + React: same TS as the core, has xterm.js and diff/editor libraries, the path taken by OpenCode, Goose, OpenHands, T3 Code. Tauri is ruled out because the UI would still be React, and OpenCode dropped Tauri because of the webview and sidecar.
 
-### 4.4 Lớp gọi model: **Anthropic SDK (`@anthropic-ai/sdk`) + interface `ModelProvider` tự viết**
+### 4.4 Model call layer: **Anthropic SDK (`@anthropic-ai/sdk`) + self-written `ModelProvider` interface**
 
-Đã cân nhắc Vercel AI SDK. Anthropic SDK cho thấy đúng cấu trúc API của Claude, kiểm soát cache trực tiếp, có tính năng mới sớm nhất. Vercel AI SDK có thể cắm vào sau làm một implementation của `ModelProvider` ở giai đoạn đa provider, chỉ dùng phần gọi model.
+Considered Vercel AI SDK. The Anthropic SDK exposes the exact structure of Claude's API, gives direct cache control, and gets new features first. Vercel AI SDK can be plugged in later as one `ModelProvider` implementation in the multi-provider phase, using only the model-call part.
 
-### 4.5 Gọi API ở M1: **`fetch` thuần, đổi sang SDK ở M2**
+### 4.5 API calls in M1: **plain `fetch`, switch to the SDK in M2**
 
-Hàm gọi API (khoảng 30-50 dòng) tự viết ở M1 để thấy JSON thật. Vòng lặp và tool của M1 giữ nguyên ở M2.
+The API call function (about 30-50 lines) is self-written in M1 to see the real JSON. The M1 loop and tools stay unchanged in M2.
 
-### 4.6 Runtime và repo
+### 4.6 Runtime and repo
 
-- **Node + pnpm**. Electron chạy Node nên lõi dùng chung runtime.
-- **Monorepo** pnpm workspaces (mục 5.1).
-- **Lưu phiên bằng file JSONL**, mỗi phiên một file, ghi nối đuôi.
-  - _Quyết định của Claude:_ phiên **resume được** sau khi tắt app, nên file lưu đủ lịch sử message đã gửi API (đúng dạng `messages`), không chỉ event hiển thị.
-  - Cùng một file phiên dùng làm fixture ở **2 tầng**: response của model (để `ReplayProvider` phát lại vòng lặp mà không gọi API) và event JSONL Thread/Turn/Item (để phát lại UI). Cần chốt định dạng này ở M3/M4.
+- **Node + pnpm**. Electron runs Node, so the core shares the runtime.
+- **Monorepo** with pnpm workspaces (section 5.1).
+- **Sessions stored as JSONL files**, one file per session, append-only.
+  - _Claude's decision:_ sessions are **resumable** after closing the app, so the file stores the full message history sent to the API (exact `messages` shape), not only display events.
+  - The same session file serves as a fixture at **2 layers**: model responses (so `ReplayProvider` can replay the loop without calling the API) and Thread/Turn/Item JSONL events (to replay the UI). This format must be finalized in M3/M4.
 
 ### 4.7 Sandbox
 
-Được dùng `sandbox-runtime` mã nguồn mở của Anthropic (không tự viết) để cách ly lệnh bash trên macOS và Linux. Cần xác minh khả năng hỗ trợ trước khi làm (xem mục 10). Trên Windows không có sandbox, chỉ duyệt từng lệnh.
+Use Anthropic's open-source `sandbox-runtime` (not self-written) to isolate bash commands on macOS and Linux. Support must be verified before starting (see section 10). On Windows there is no sandbox, only per-command approval.
 
-_Quyết định của Claude:_ sandbox **tắt mặc định**, người dùng tự bật. Khi bật, lệnh vẫn đi qua luật quyền và việc hỏi quyền như bình thường. Sandbox chỉ là lớp bảo vệ thêm, không tự động cho phép lệnh (khác Claude Code). Tiêu chí M5 về tách lệnh ghép vì vậy giữ nguyên nghĩa.
+_Claude's decision:_ the sandbox is **off by default**, the user turns it on. When on, commands still go through permission rules and approval prompts as usual. The sandbox is only an extra protection layer and does not auto-allow commands (unlike Claude Code). The M5 criterion about splitting compound commands therefore keeps its meaning.
 
-### 4.7b Định dạng cấu hình: **tương thích Claude Code**
+### 4.7b Config format: **Claude Code compatible**
 
-htcode đọc một **tập con** các định dạng của Claude Code, lấy tài liệu chính thức của Claude Code làm đặc tả:
+htcode reads a **subset** of Claude Code's formats, using Claude Code's official docs as the spec:
 
-- File hướng dẫn: `CLAUDE.md` và `AGENTS.md`.
-- Luật quyền trong `.claude/settings.json` (và `settings.local.json`) theo cú pháp kiểu `Bash(npm test *)`, `Read(...)`, `Edit(...)`, thứ tự deny, ask, allow.
-- Hook: nhận JSON qua stdin, exit code 2 là chặn, chỉ 3 sự kiện `PreToolUse`, `PostToolUse`, `Stop`.
+- Instruction files: `CLAUDE.md` and `AGENTS.md`.
+- Permission rules in `.claude/settings.json` (and `settings.local.json`) with syntax like `Bash(npm test *)`, `Read(...)`, `Edit(...)`, order deny, ask, allow.
+- Hooks: receive JSON via stdin, exit code 2 blocks, only 3 events `PreToolUse`, `PostToolUse`, `Stop`.
 - MCP: `.mcp.json`.
-- Subagent: file markdown có frontmatter (`name`, `description`, `tools`, `model`) trong `.claude/agents/`.
+- Subagents: markdown files with frontmatter (`name`, `description`, `tools`, `model`) in `.claude/agents/`.
 
-Lợi ích: harness có sẵn trong `base`/`postef_system` dùng làm dữ liệu test thật, và so hành vi trực tiếp được với Claude Code. Phần nào của định dạng chưa hỗ trợ thì bỏ qua và báo một dòng cảnh báo, không lỗi.
+Benefit: the existing harnesses in `base`/`postef_system` serve as real test data, and behavior can be compared directly with Claude Code. Unsupported parts of the format are ignored with a one-line warning, not an error.
 
 ### 4.8 Model
 
-- **Haiku 5.5** cho mọi việc trong giai đoạn đầu để tiết kiệm credit.
-- Khi lõi ổn định: thêm **bộ chọn model và mức effort** trong app (Haiku/Sonnet/Opus, low đến max), hiển thị giá theo model.
+- **Haiku 5.5** for everything in the early phase to save credit.
+- Once the core is stable: add a **model and effort selector** in the app (Haiku/Sonnet/Opus, low to max), showing per-model pricing.
 
-### 4.9 Các quyết định khác
+### 4.9 Other decisions
 
-- **Harness**: gọn, chỉ cho Claude Code (mục 7).
-- **Sổ tay học tập**: tiếng Việt, giữ thuật ngữ và keyword tiếng Anh.
-- **Kiểm thử**: unit test cho phần dễ sai của lõi + fixture phát lại. Bộ task đánh giá chất lượng agent để sau M7.
-- **Commit**: Claude tự commit và tự chọn message theo Conventional Commits. Message có thể có phần thân: dòng trống rồi các ý bắt đầu bằng `- `. Tác giả chỉ CeleX, **không có dòng `Co-Authored-By`** (ép bằng hook, mục 7).
-- **UI**: dùng **Tailwind CSS**. Phong cách giao diện **giống Cline**: gọn, tối giản, theo theme kiểu editor (sáng/tối); header của phiên có token, chi phí và thanh context; các bước tool hiển thị thành dòng thu gọn, mở ra được; nút Approve/Reject ở cuối khung chat; ô nhập ở dưới cùng. Chỉ lấy cảm hứng phong cách, không dùng tên, logo hay asset của Cline.
+- **Harness**: minimal, for Claude Code only (section 7).
+- **Learning notebook**: Vietnamese, keeping English terms and keywords.
+- **Testing**: unit tests for the error-prone parts of the core + replay fixtures. Agent quality eval task set deferred until after M7.
+- **Commits**: Claude commits and picks the message per Conventional Commits. The message may have a body: a blank line then bullets starting with `- `. Author is CeleX only, **no `Co-Authored-By` line** (enforced by hook, section 7).
+- **UI**: use **Tailwind CSS**. Visual style **like Cline**: compact, minimal, editor-like theme (light/dark); session header shows tokens, cost and a context bar; tool steps shown as collapsed, expandable rows; Approve/Reject buttons at the bottom of the chat pane; input box at the very bottom. Style inspiration only, no Cline name, logo or assets.
 
-## 5. Kiến trúc
+## 5. Architecture
 
-### 5.1 Cấu trúc monorepo
+### 5.1 Monorepo structure
 
 ```
 htcode/
 ├── packages/
-│   ├── protocol/     # định nghĩa event JSONL dùng chung giữa lõi và UI (types + schema)
+│   ├── protocol/     # JSONL event definitions shared by core and UI (types + schema)
 │   ├── providers/    # interface ModelProvider + AnthropicProvider
-│   └── core/         # vòng lặp agent, tool, quyền, hook, context, phiên; có CLI headless
+│   └── core/         # agent loop, tools, permissions, hooks, context, sessions; headless CLI
 ├── apps/
-│   └── desktop/      # Electron + React, chạy lõi như tiến trình con
+│   └── desktop/      # Electron + React, runs the core as a child process
 └── docs/
-    ├── learn/        # sổ tay học tập
+    ├── learn/        # learning notebook (Vietnamese)
     └── superpowers/specs/
 ```
 
-### 5.1b Nguyên tắc cấu trúc thư mục
+### 5.1b Directory structure principles
 
-- Cấu trúc phải theo chuẩn, đối chiếu với các project mã nguồn mở cùng loại trước khi chốt: pi (`packages/ai`, `agent`, `coding-agent`, `mcp`, `tui`), OpenCode (monorepo `packages/*`), T3 Code (`apps/*` + `packages/contracts`), Crush (`internal/agent`, `permission`, `session`, `hooks`...).
-- Mỗi package có ranh giới rõ, một điểm export, không import vòng. UI chỉ phụ thuộc `protocol`, không phụ thuộc `core`.
-- Mỗi khi một mốc cần thêm thư mục hoặc package mới, đề xuất cấu trúc (kèm project tham khảo) trước khi tạo. Tác giả review cấu trúc liên tục trong quá trình làm.
+- Structure must follow convention, checked against similar open-source projects before finalizing: pi (`packages/ai`, `agent`, `coding-agent`, `mcp`, `tui`), OpenCode (monorepo `packages/*`), T3 Code (`apps/*` + `packages/contracts`), Crush (`internal/agent`, `permission`, `session`, `hooks`...).
+- Each package has clear boundaries, a single export point, no circular imports. The UI depends only on `protocol`, not on `core`.
+- Whenever a milestone needs a new directory or package, propose the structure (with reference projects) before creating it. The author reviews the structure continuously during the work.
 
-### 5.2 Ranh giới lõi / UI
+### 5.2 Core / UI boundary
 
-- Lõi là tiến trình headless, nói chuyện qua **JSONL trên stdio** (mô hình của Codex App Server). UI Electron spawn lõi làm tiến trình con.
-- Mô hình dữ liệu: **Thread** (một cuộc hội thoại) gồm nhiều **Turn** (một lượt user + mọi bước agent tới khi dừng), mỗi Turn gồm nhiều **Item** (text, tool call, tool result, approval request, diff...). Mỗi item có vòng đời `started`, delta, `completed`.
-- Lõi chạy được không cần UI: một script bên ngoài điều khiển được agent qua JSONL. Đây là tiêu chí xong của M3.
+- The core is a headless process, communicating via **JSONL over stdio** (the Codex App Server model). The Electron UI spawns the core as a child process.
+- Data model: a **Thread** (one conversation) has many **Turns** (one user turn + all agent steps until it stops), each Turn has many **Items** (text, tool call, tool result, approval request, diff...). Each item has a lifecycle `started`, delta, `completed`.
+- The core runs without the UI: an external script can drive the agent via JSONL. This is the M3 done criterion.
 
-### 5.3 Hai interface mở rộng
+### 5.3 Two extension interfaces
 
-- `ModelProvider`: `stream(messages, tools, options)` trả luồng sự kiện chung (text, tool_call, usage, stop) + `capabilities` (có cache không, kiểu tool sửa file phù hợp, giá token). Giai đoạn đầu chỉ có `AnthropicProvider`.
-- `AgentAdapter`: start session, send turn, stream events, answer approval, interrupt, capabilities. Giai đoạn đầu chỉ có adapter cho agent tự viết. Giai đoạn cuối thêm adapter Claude Code (Agent SDK), Codex (app-server), agent khác (ACP). Ý tưởng mượn từ T3 Code.
+- `ModelProvider`: `stream(messages, tools, options)` returns a common event stream (text, tool_call, usage, stop) + `capabilities` (cache support, suitable file-edit tool type, token pricing). Early phase has only `AnthropicProvider`.
+- `AgentAdapter`: start session, send turn, stream events, answer approval, interrupt, capabilities. Early phase has only the adapter for the self-written agent. Final phase adds adapters for Claude Code (Agent SDK), Codex (app-server), other agents (ACP). Idea borrowed from T3 Code.
 
-### 5.4 Tool
+### 5.4 Tools
 
-- `read_file` (offset/limit, số dòng), `edit_file` (thay chuỗi chính xác, phải khớp duy nhất, bắt buộc đã đọc file trước), `write_file`, `list_files`/glob, `grep`, `bash` (timeout mặc định 2 phút, tối đa 10 phút; output dài hơn khoảng 30.000 ký tự thì ghi ra file, trả phần xem trước + đường dẫn).
-- Tool chỉ đọc chạy song song, tool ghi chạy tuần tự. Mọi `tool_use` đều phải có `tool_result`, kể cả khi lỗi hay bị từ chối (`is_error`).
+- `read_file` (offset/limit, line numbers), `edit_file` (exact string replace, must match uniquely, file must have been read first), `write_file`, `list_files`/glob, `grep`, `bash` (default timeout 2 minutes, max 10 minutes; output longer than about 30,000 characters is written to a file, returning a preview + path).
+- Read-only tools run in parallel, write tools run sequentially. Every `tool_use` must have a `tool_result`, even on error or denial (`is_error`).
 
-### 5.5 Quyền
+### 5.5 Permissions
 
-- Chế độ: manual (hỏi từng bước), acceptEdits, plan, bypass.
-- _Quyết định của Claude:_ **plan mode** = chỉ cho dùng tool đọc (`read_file`, `list_files`, `grep`, và `bash` chỉ khi khớp luật allow chỉ đọc). Agent viết kế hoạch thành văn bản, kế hoạch được lưu vào phiên và chính nó là "plan" được inject lại sau khi nén context (5.6). Người dùng thoát plan mode bằng cách đổi chế độ. Không thêm tool plan/todo, vì định nghĩa tool phải cố định từ đầu phiên để giữ cache.
-- Luật allow/ask/deny, đánh giá deny trước. Lệnh ghép (`&&`, `|`, `;`) tách ra, mọi phần đều phải được phép.
-- Luôn chặn: `rm` nhắm vào thư mục gốc, home hoặc cwd; ghi vào `.git` và file rc của shell.
+- Modes: manual (ask per step), acceptEdits, plan, bypass.
+- _Claude's decision:_ **plan mode** = only read tools allowed (`read_file`, `list_files`, `grep`, and `bash` only when it matches a read-only allow rule). The agent writes the plan as text, the plan is saved to the session and is itself the "plan" re-injected after context compaction (5.6). The user leaves plan mode by switching modes. No plan/todo tool is added, since tool definitions must be fixed from session start to preserve the cache.
+- allow/ask/deny rules, deny evaluated first. Compound commands (`&&`, `|`, `;`) are split, every part must be allowed.
+- Always blocked: `rm` targeting the root, home or cwd directory; writes to `.git` and shell rc files.
 
-### 5.6 Context và chi phí
+### 5.6 Context and cost
 
-- Prefix ổn định có cache: tools, rồi system, rồi `AGENTS.md`/`CLAUDE.md`, rồi messages. Dữ liệu động ở cuối. Không đổi định nghĩa tool giữa phiên.
-- Đồng hồ chi phí theo từng lượt và tổng phiên, tên model trên mỗi lượt, trần USD mỗi phiên.
-- Nén context: trước tiên xóa tool result cũ; khi vẫn quá ngưỡng thì tóm tắt và đọc lại tối đa 5 file vừa chạm, inject lại file hướng dẫn và plan. UI hiện những gì đã bị nén.
+- Stable cached prefix: tools, then system, then `AGENTS.md`/`CLAUDE.md`, then messages. Dynamic data at the end. Never change tool definitions mid-session.
+- Cost meter per turn and per session total, model name on each turn, USD cap per session.
+- Context compaction: first clear old tool results; if still over the threshold, summarize and re-read up to 5 recently touched files, re-inject instruction files and the plan. The UI shows what was compacted.
 
-## 6. Quy trình vừa làm vừa học
+## 6. Learn-while-building process
 
-- Claude Code viết code. Khi code chạm tới một **concept AI/agent** chưa có trong `docs/learn/INDEX.md`, Claude Code phải tạo file concept **trước khi** viết code đó.
-- Không áp dụng cho UI và boilerplate (cấu hình Electron, Vite, CSS...).
-- Khung mỗi file `docs/learn/<concept>.md`:
-  - Keyword để tìm (tiếng Anh)
-  - Giải thích ngắn (5-10 dòng, tiếng Việt)
-  - Trong code của mình: đường dẫn + dòng
-  - Tài liệu gốc: ưu tiên tài liệu chính thức
-  - 2-3 câu hỏi tự kiểm tra
-  - Ngày học / mốc
-- Sau mỗi concept, Claude Code hỏi lại tác giả 2-3 câu ngắn trước khi đi tiếp.
-- `INDEX.md` liệt kê concept theo thứ tự đã học, kèm mốc.
-- Giữ mỗi file ngắn. Muốn sâu hơn thì theo link gốc.
+- Claude Code writes code. When code touches an **AI/agent concept** not yet in `docs/learn/INDEX.md`, Claude Code must create the concept file **before** writing that code.
+- Does not apply to UI and boilerplate (Electron, Vite, CSS config...).
+- Template for each `docs/learn/<concept>.md` file:
+  - Keyword để tìm (search keywords, English)
+  - Giải thích ngắn (short explanation, 5-10 lines, Vietnamese)
+  - Trong code của mình (in my code: path + line)
+  - Tài liệu gốc (original docs, official first)
+  - Câu hỏi tự kiểm tra (2-3 self-check questions)
+  - Ngày học / mốc (date learned / milestone)
+- After each concept, Claude Code asks the author 2-3 short questions before moving on.
+- `INDEX.md` lists concepts in the order learned, with milestone.
+- Keep each file short. For more depth, follow the source link.
 
-## 7. Harness của repo htcode
+## 7. htcode repo harness
 
-Gọn, chỉ cho Claude Code:
+Minimal, for Claude Code only:
 
-- `CLAUDE.md` ngắn: mục tiêu, kiến trúc, mốc hiện tại, lệnh thường dùng.
+- Short `CLAUDE.md`: goals, architecture, current milestone, common commands.
 - Rules:
-  - Sổ tay học tập (mục 6).
-  - Không dùng Tool Runner của Anthropic SDK hay vòng lặp có sẵn của bất kỳ SDK nào.
-  - Không thêm tính năng ngoài mốc hiện tại; danh sách phi mục tiêu (mục 2).
-  - **Giới hạn 3 lần**: khi implement và test một tính năng, hoặc sửa bug rồi test lại, chỉ lặp test-sửa tối đa 3 lần. Nếu lần thứ 3 vẫn gặp lại đúng vấn đề đó, dừng lại, nghi ngờ cách tiếp cận hiện tại, ghi lại các hướng đã thử và tìm hướng khác thay vì sửa tiếp theo cùng cách.
-  - Commit: Claude tự commit, tự chọn message Conventional Commits (có thể kèm thân `- ...`), không có dòng `Co-Authored-By`.
-  - Không dùng em dash / en dash trong tài liệu.
-- Agent `reviewer` (chỉ đọc, chạy trước mỗi commit hoặc cuối mỗi bước): đọc `git diff`, kiểm hai việc:
-  - **Tuân thủ rule** (những thứ hook không bắt được vì cần hiểu ngữ nghĩa): có làm vượt mốc hiện tại hay đụng danh sách phi mục tiêu không; concept AI mới đã có file trong `docs/learn/` và đúng khung chưa; lõi có unit test cho phần dễ sai chưa; vòng lặp có giữ bất biến "mọi `tool_use` có `tool_result`" không.
-  - **Chất lượng code**: lỗi logic, xử lý lỗi, đặt tên, ranh giới package (UI không import thẳng `core`, chỉ qua `protocol`).
-  - Trả danh sách vấn đề theo mức độ, không tự sửa.
-- Skill `teach-concept`: định nghĩa khung file concept ở mục 6.
-- **Hooks** (ép buộc chắc chắn, không phụ thuộc model tự giác):
+  - Learning notebook (section 6).
+  - Do not use the Anthropic SDK Tool Runner or any SDK's built-in loop.
+  - Do not add features beyond the current milestone; non-goals list (section 2).
+  - **3-attempt limit**: when implementing and testing a feature, or fixing a bug and retesting, loop test-fix at most 3 times. If the 3rd attempt still hits the same issue, stop, question the current approach, record the approaches tried and find another approach instead of continuing the same way.
+  - Commits: Claude commits and picks a Conventional Commits message (optionally with a `- ...` body), no `Co-Authored-By` line.
+  - No em dash / en dash in any file.
+  - Language: English everywhere except `docs/learn/` (Vietnamese) and the historical M1 plan.
+  - Git flow: one branch per module; merge only via the `merge-module` skill (real PR, all commits kept, ` (#N)` on the last commit, original timestamps kept).
+- `reviewer` agent (read-only, runs before each commit or at the end of each step): reads `git diff`, checks two things:
+  - **Rule compliance** (things hooks cannot catch because they need semantic understanding): does it go beyond the current milestone or touch the non-goals list; does each new AI concept have a file in `docs/learn/` with the right template; does the core have unit tests for error-prone parts; does the loop keep the invariant "every `tool_use` has a `tool_result`".
+  - **Code quality**: logic bugs, error handling, naming, package boundaries (UI does not import `core` directly, only via `protocol`).
+  - Returns a list of issues by severity, does not fix them.
+- `teach-concept` skill: defines the concept file template from section 6.
+- `merge-module` skill: the merge procedure (section 7 git flow).
+- **Hooks** (hard enforcement, not dependent on model compliance):
 
-  | Hook                 | Sự kiện                                            | Việc làm                                                                                                                                                                         |
-  | -------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Chặn co-author       | `PreToolUse` cho `Bash`                            | Nếu lệnh là `git commit` và có `Co-Authored-By` thì chặn (exit 2) kèm lý do                                                                                                      |
-  | Chặn vòng lặp có sẵn | `PreToolUse` cho `Edit`/`Write` trong `packages/`  | Nếu nội dung mới chứa `toolRunner`, `tool_runner`, `maxSteps`, `stopWhen` thì chặn                                                                                               |
-  | Chặn secret          | `PreToolUse` cho `Edit`/`Write`/`Bash`             | Chặn ghi hoặc `git add` file `.env`; chặn nội dung giống API key (`sk-ant-...`)                                                                                                  |
-  | Chặn em dash         | `PostToolUse` cho `Edit`/`Write` file `.md`        | Nếu có `—` hoặc `–` thì báo lại để sửa                                                                                                                                           |
-  | Format + kiểm kiểu   | `PostToolUse` cho `Edit`/`Write` file `.ts`/`.tsx` | Chạy formatter và `tsc --noEmit` cho package liên quan, đưa lỗi lại cho Claude                                                                                                   |
-  | Nhắc sổ tay học tập  | `Stop`                                             | Nếu trong lượt có file trong `packages/core` hoặc `packages/providers` bị sửa mà `docs/learn/` không đổi thì chặn dừng (exit 2), nhắc kiểm tra có concept mới cần tài liệu không |
+  | Hook                    | Event                                                  | Action                                                                                                                                                                          |
+  | ----------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Block co-author         | `PreToolUse` for `Bash`                                | If the command is `git commit` and contains `Co-Authored-By`, block (exit 2) with a reason                                                                                      |
+  | Block built-in loop     | `PreToolUse` for `Edit`/`Write` in `packages/`         | If new content contains `toolRunner`, `tool_runner`, `maxSteps`, `stopWhen`, block                                                                                              |
+  | Block secrets           | `PreToolUse` for `Edit`/`Write`/`Bash`                 | Block writing or `git add` of `.env` files; block content resembling an API key (`sk-ant-...`)                                                                                  |
+  | Block `gh pr merge`     | `PreToolUse` for `Bash`                                | Block; merges go through the `merge-module` skill                                                                                                                               |
+  | Block em dash           | `PostToolUse` for `Edit`/`Write` on `.md` files        | If `—` or `–` is present, report back for fixing                                                                                                                                |
+  | Format + type check     | `PostToolUse` for `Edit`/`Write` on `.ts`/`.tsx` files | Run the formatter and `tsc --noEmit` for the affected package, feed errors back to Claude                                                                                       |
+  | Learning notebook nudge | `Stop`                                                 | If files in `packages/core` or `packages/providers` changed during the turn but `docs/learn/` did not, block stopping (exit 2), prompting a check for new concepts needing docs |
 
-  Giữ ở dạng rule (không chuyển thành hook được vì cần hiểu ngữ nghĩa): giới hạn 3 lần test-sửa, phạm vi mốc, danh sách phi mục tiêu. Hai thứ sau do `reviewer` kiểm.
+  Kept as rules (cannot become hooks because they need semantic understanding): 3-attempt test-fix limit, milestone scope, non-goals list. The latter two are checked by `reviewer`.
 
-- Mở rộng thêm khi thật sự cần.
+- Extend further only when truly needed.
 
-## 8. Lộ trình
+## 8. Roadmap
 
-UI bắt đầu từ M4 và lớn song song với lõi. Mỗi mốc kết thúc bằng một tác vụ thật, không chỉ là tick checklist.
+The UI starts at M4 and grows alongside the core. Each milestone ends with a real task, not just a checklist tick.
 
-| Mốc | Lõi agent                                                                                                                                                                                   | UI desktop                                                | Tiêu chí xong                                                                                   |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| M1  | CLI: vòng lặp + `read_file`/`list_files`/`edit_file`, gọi API bằng `fetch` thuần                                                                                                            | -                                                         | Agent sửa được một test đang fail qua vài lượt                                                  |
-| M2  | Chuyển sang Anthropic SDK; `bash`, `grep`/glob; edit kiểm tra khớp duy nhất; song song đọc / tuần tự ghi; lỗi trả `is_error`; giới hạn số lượt và USD; **đồng hồ chi phí + prompt caching** | -                                                         | Mọi `tool_use` có `tool_result`; `cache_read_input_tokens` chiếm phần lớn input từ lượt thứ hai |
-| M3  | Giao thức JSONL (thread/turn/item, approval request), streaming                                                                                                                             | -                                                         | Một script ngoài điều khiển được agent không cần UI                                             |
-| M4  | Ghi phiên thật làm fixture để phát lại                                                                                                                                                      | UI tối giản: luồng chat stream, thẻ tool, đồng hồ chi phí | Xem lại được một phiên thật trong app từ fixture, không tốn token                               |
-| M5  | Xin quyền + luật allow/ask/deny, tách lệnh ghép, chặn đường dẫn nhạy cảm; tích hợp `sandbox-runtime` nơi hỗ trợ                                                                             | Thẻ xin quyền, nút chọn chế độ                            | `safe && rm -rf x` bị bắt ở lệnh con thứ hai                                                    |
-| M6  | Nén context                                                                                                                                                                                 | Đồng hồ context, hiện phần đã nén                         | Phiên dài vượt ngưỡng vẫn chạy tiếp đúng                                                        |
-| M7  | Snapshot file đã chạm + rewind; MCP client (SDK chính thức); subagent (tool Agent); hook `PreToolUse`/`PostToolUse`/`Stop`                                                                  | Pane diff, danh sách phiên, nút rewind                    | Rewind khôi phục đúng file; một MCP server stdio chạy được; hook exit 2 chặn được tool          |
+| Milestone | Agent core                                                                                                                                                                                 | Desktop UI                                        | Done criteria                                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| M1        | CLI: loop + `read_file`/`list_files`/`edit_file`, API calls via plain `fetch`                                                                                                              | -                                                 | Agent fixes a failing test over a few turns                                                                  |
+| M2        | Switch to Anthropic SDK; `bash`, `grep`/glob; edit checks unique match; parallel reads / sequential writes; errors return `is_error`; turn and USD limits; **cost meter + prompt caching** | -                                                 | Every `tool_use` has a `tool_result`; `cache_read_input_tokens` is most of the input from the second turn on |
+| M3        | JSONL protocol (thread/turn/item, approval request), streaming                                                                                                                             | -                                                 | An external script drives the agent without the UI                                                           |
+| M4        | Record real sessions as replay fixtures                                                                                                                                                    | Minimal UI: streamed chat, tool cards, cost meter | A real session can be replayed in the app from a fixture, at zero token cost                                 |
+| M5        | Permission prompts + allow/ask/deny rules, compound command splitting, sensitive path blocking; integrate `sandbox-runtime` where supported                                                | Permission cards, mode selector                   | `safe && rm -rf x` is caught at the second subcommand                                                        |
+| M6        | Context compaction                                                                                                                                                                         | Context meter, show what was compacted            | A long session past the threshold continues correctly                                                        |
+| M7        | Snapshot of touched files + rewind; MCP client (official SDK); subagents (Agent tool); `PreToolUse`/`PostToolUse`/`Stop` hooks                                                             | Diff pane, session list, rewind button            | Rewind restores files correctly; a stdio MCP server runs; a hook exit 2 blocks a tool                        |
 
-**Sau M7** (thứ tự sẽ quyết định khi tới):
+**After M7** (order decided when reached):
 
-- Bộ chọn model + effort.
-- Provider model thứ hai (tự viết bằng SDK `openai`, hoặc qua Vercel AI SDK).
-- Adapter agent có sẵn (Claude Code qua Agent SDK làm đối chứng).
-- Bộ task đánh giá chất lượng agent.
-- Worktree cho mỗi phiên, auto-memory, rule theo path.
+- Model + effort selector.
+- Second model provider (self-written with the `openai` SDK, or via Vercel AI SDK).
+- Existing-agent adapter (Claude Code via Agent SDK as a baseline).
+- Agent quality eval task set.
+- Per-session worktree, auto-memory, path-scoped rules.
 
-## 9. Kiểm thử
+## 9. Testing
 
-- Unit test cho:
-  - Vòng lặp: mọi `tool_use` có `tool_result`, dừng đúng khi hết tool call, tôn trọng giới hạn lượt/USD.
-  - Luật quyền: thứ tự deny/ask/allow, tách lệnh ghép, đường dẫn bị chặn.
-  - `edit_file`: khớp duy nhất, không khớp, khớp nhiều lần, chưa đọc file.
-- Fixture JSONL từ phiên thật để test UI và vòng lặp mà không gọi API.
-- Giới hạn 3 lần test-sửa (mục 7) áp dụng cho mọi vòng implement/fix.
+- Unit tests for:
+  - Loop: every `tool_use` has a `tool_result`, stops correctly when there are no more tool calls, respects turn/USD limits.
+  - Permission rules: deny/ask/allow order, compound command splitting, blocked paths.
+  - `edit_file`: unique match, no match, multiple matches, file not read yet.
+- JSONL fixtures from real sessions to test the UI and loop without calling the API.
+- The 3-attempt test-fix limit (section 7) applies to every implement/fix loop.
 
-## 10. Rủi ro và câu hỏi mở
+## 10. Risks and open questions
 
-- **`sandbox-runtime`**: chưa xác minh phạm vi hỗ trợ trên macOS/Linux và cách tích hợp. Windows đã chốt là không sandbox.
-- **Windows qua Git Bash**: yêu cầu người dùng cài Git for Windows; đường dẫn kiểu Windows và POSIX cần chuyển đổi khi truyền giữa tool và Git Bash. Kiểm tra kỹ sau M7.
-- **Định dạng Claude Code có thể đổi**: htcode bám theo tài liệu tại thời điểm làm, chỉ một tập con.
-- **Cách tính phí khi dùng Claude Code qua Agent SDK** (cho adapter giai đoạn cuối): chưa xác minh tính vào gói Max hay credit API, và điều khoản có cho phép hay không.
-- **Haiku 5.5** có thể yếu ở task code thật, dễ nhầm giữa "agent dở" và "model dở". Khi đánh giá agent, thỉnh thoảng chạy lại cùng task bằng Sonnet để đối chiếu.
-- **Ước lượng thời gian** là ước lượng thô, chưa dựa trên số đo.
+- **`sandbox-runtime`**: support scope on macOS/Linux and integration approach not yet verified. Windows is settled as no sandbox.
+- **Windows via Git Bash**: requires the user to install Git for Windows; Windows and POSIX paths need conversion when passed between tools and Git Bash. Test thoroughly after M7.
+- **Claude Code formats may change**: htcode follows the docs as of implementation time, only a subset.
+- **Billing for Claude Code via Agent SDK** (for the final-phase adapter): not yet verified whether it bills to the Max plan or API credit, and whether the terms allow it.
+- **Haiku 5.5** may be weak at real coding tasks, making it easy to confuse "bad agent" with "bad model". When evaluating the agent, occasionally rerun the same task with Sonnet for comparison.
+- **Time estimates** are rough, not based on measurements.
 
-## 11. Việc của người lập kế hoạch / thực hiện
+## 11. Planner / implementer discretion
 
-Những điểm sau để người thực hiện tự quyết, không cần hỏi lại:
+The following are left to the implementer, no need to ask:
 
-- Thư viện cụ thể cho UI ngoài Tailwind CSS (state management, component, thư viện diff, bundler cho Electron), miễn giữ phong cách giống Cline ở 4.9.
-- Schema chi tiết của event JSONL, miễn tuân theo mô hình Thread/Turn/Item ở 5.2.
-- Cấu trúc thư mục chi tiết bên trong từng package.
-- Cách đóng gói và ký app cho từng OS.
-- Test runner (gợi ý vitest) và công cụ chạy TS (gợi ý tsx).
+- Specific UI libraries beyond Tailwind CSS (state management, components, diff library, Electron bundler), as long as the Cline-like style from 4.9 is kept.
+- Detailed JSONL event schema, as long as it follows the Thread/Turn/Item model in 5.2.
+- Detailed directory structure inside each package.
+- App packaging and signing per OS.
+- Test runner (suggested vitest) and TS runner (suggested tsx).
 
-## 12. Việc tác giả tự làm (không phải code)
+## 12. Author's own tasks (non-code)
 
-- Nhận 100 USD credit: claude.ai, Settings, Billing, mục API credits, liên kết tổ chức Console.
-- Tạo workspace riêng cho htcode trong Console, đặt giới hạn chi tiêu (gợi ý khoảng 80 USD/tháng), tạo API key trong workspace đó.
+- Claim the 100 USD credit: claude.ai, Settings, Billing, API credits section, link the Console organization.
+- Create a dedicated htcode workspace in Console, set a spend limit (suggested about 80 USD/month), create an API key in that workspace.

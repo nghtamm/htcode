@@ -11,19 +11,19 @@ export function checkWrite(input) {
     (input?.tool_name === "Edit" ? ti.new_string : ti.content) ?? ti.content ?? ti.new_string ?? "";
   const base = filePath.split("/").pop() ?? "";
   if (/^\.env(\..+)?$/.test(base) && !base.endsWith(".example")) {
-    return { block: true, reason: "Khong ghi file .env (chi .env.example duoc phep)." };
+    return { block: true, reason: "Do not write .env files (only .env.example is allowed)." };
   }
   if (API_KEY.test(text)) {
     return {
       block: true,
-      reason: "Noi dung giong API key (sk-ant-...). Khong ghi secret vao file.",
+      reason: "Content looks like an API key (sk-ant-...). Do not write secrets to files.",
     };
   }
   if (filePath.includes("/packages/") && BUILTIN_LOOP.test(text)) {
     return {
       block: true,
       reason:
-        "Khong dung vong lap co san (toolRunner/tool_runner/maxSteps/stopWhen). Tu viet vong lap agent.",
+        "No built-in loops (toolRunner/tool_runner/maxSteps/stopWhen). Write the agent loop yourself.",
     };
   }
   return { block: false };

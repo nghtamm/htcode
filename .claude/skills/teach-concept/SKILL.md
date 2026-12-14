@@ -1,41 +1,43 @@
 ---
 name: teach-concept
-description: Tạo file concept trong docs/learn/ khi code sắp chạm một concept AI/agent mới (function calling, vòng lặp agent, tool, hook, context...). Dùng TRƯỚC khi viết code cho concept đó.
+description: Write a concept file in docs/learn/ when code is about to touch a new AI/agent concept (function calling, agent loop, tools, hooks, context...). Use BEFORE writing the code for that concept.
 ---
 
 # teach-concept
 
-Dùng khi code sắp chạm một concept AI/agent chưa có trong `docs/learn/INDEX.md`. Không dùng cho UI và boilerplate (Electron, Vite, CSS...).
+Use when code is about to touch an AI/agent concept not yet in `docs/learn/INDEX.md`. Not for UI or boilerplate (Electron, Vite, CSS...).
 
-## Các bước
+The notebook is for the author and is written in **Vietnamese** (see the Language rule in `CLAUDE.md`). Keep the template headings below exactly as they are.
 
-1. Đọc `docs/learn/INDEX.md`, chắc chắn concept chưa có.
-2. Tạo `docs/learn/<concept>.md` (tên kebab-case) đúng khung dưới đây. Giữ ngắn, muốn sâu hơn thì trỏ link gốc. Không dùng em dash / en dash.
-3. Thêm một dòng vào bảng `docs/learn/INDEX.md`: STT (tăng dần), Concept, File, Mốc, Ngày.
-4. Hỏi tác giả 2-3 câu tự kiểm tra trước khi đi tiếp.
-   - Subagent không nói chuyện được với tác giả: vẫn phải viết sẵn 2-3 câu hỏi vào chính file concept (mục "Câu hỏi tự kiểm tra") để tác giả tự trả lời sau.
-   - Khi có người ngồi cùng phiên (không phải subagent), hỏi trực tiếp 2-3 câu đó và chờ trả lời rồi mới viết tiếp code.
+## Steps
 
-## Khung file concept
+1. Read `docs/learn/INDEX.md` and make sure the concept is not there yet.
+2. Create `docs/learn/<concept>.md` (kebab-case) with the template below. Keep it short; link the source for depth. No em dash / en dash.
+3. Add a row to the `docs/learn/INDEX.md` table: STT (increasing), Concept, File, Mốc, Ngày.
+4. Ask the author 2-3 self-check questions before moving on.
+   - A subagent cannot talk to the author: still write the 2-3 questions into the concept file (section "Câu hỏi tự kiểm tra") for the author to answer later.
+   - When the author is in the session (not a subagent), ask the questions directly and wait for the answers before writing more code.
+
+## Concept file template
 
 ```markdown
 # <Tên concept>
 
 ## Keyword để tìm
 
-<từ khóa tiếng Anh, cách nhau bằng dấu phẩy>
+<English keywords, comma-separated>
 
 ## Giải thích ngắn
 
-<5-10 dòng tiếng Việt>
+<5-10 lines in Vietnamese>
 
 ## Trong code của mình
 
-<đường dẫn:dòng, cập nhật khi code đã viết xong>
+<path:line, update once the code is written>
 
 ## Tài liệu gốc
 
-<link, ưu tiên tài liệu chính thức>
+<links, official docs first>
 
 ## Câu hỏi tự kiểm tra
 

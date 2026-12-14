@@ -1,36 +1,38 @@
 # htcode
 
-App desktop dựng lại phần lõi của Claude Code (coding agent), làm một mình để học. Tác giả học trong lúc Claude Code viết code, nên hiểu được phần lõi quan trọng hơn chạy được. Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-03-htcode-design.md`.
+Desktop app that rebuilds the core of Claude Code (a coding agent), built solo to learn. The author learns while Claude Code writes the code, so understanding the core matters more than just making it run. Full design: `docs/superpowers/specs/2026-12-03-htcode-design.md`.
 
-## Kiến trúc hiện tại
+## Current architecture
 
-pnpm monorepo, TypeScript, ESM (NodeNext, import có đuôi `.js`).
+pnpm monorepo, TypeScript, ESM (NodeNext, imports end in `.js`).
 
-- `packages/providers`: adapter gọi model (Messages API của Anthropic).
-- `packages/core`: lõi agent (vòng lặp, tool, quyền...), CLI `src/cli/main.ts`.
-- `docs/learn/`: sổ tay học tập. `.claude/`: hook, agent `reviewer`, skill `teach-concept`.
+- `packages/providers`: model adapters (Anthropic Messages API).
+- `packages/core`: agent core (loop, tools, permissions...), CLI `src/cli/main.ts`.
+- `docs/learn/`: learning notebook (Vietnamese). `.claude/`: hooks, `reviewer` agent, skills `teach-concept` and `merge-module`.
 
-## Mốc hiện tại: M1 (vòng lặp agent)
+## Current milestone: M1 (agent loop)
 
-Kế hoạch: `docs/superpowers/plans/`. Không làm gì ngoài phạm vi mốc đang chạy.
+Plans: `docs/superpowers/plans/`. Do nothing outside the current milestone.
 
-## Lệnh
+## Commands
 
-- `pnpm test`: chạy toàn bộ test (vitest).
-- `pnpm typecheck`: tsc cho từng package.
-- `pnpm htcode "<prompt>"`: chạy agent từ CLI.
+- `pnpm test`: run all tests (vitest).
+- `pnpm typecheck`: tsc per package.
+- `pnpm htcode "<prompt>"`: run the agent from the CLI.
 
-## Rule
+## Rules
 
-- **Sổ tay học tập**: khi code chạm một concept AI/agent chưa có trong `docs/learn/INDEX.md`, dùng skill `teach-concept` tạo file concept TRƯỚC khi viết code đó. Không áp dụng cho UI và boilerplate. Sau mỗi concept, hỏi tác giả 2-3 câu tự kiểm tra.
-- **Không dùng vòng lặp có sẵn**: cấm Tool Runner của Anthropic SDK và `maxSteps`/`stopWhen` của mọi SDK. Tự viết vòng lặp.
-- **Phạm vi mốc**: không thêm tính năng ngoài mốc hiện tại. Danh sách phi mục tiêu ở mục 2 của spec (auto-mode, sandbox tự viết, cloud/mobile, marketplace, ToolSearch, LSP, computer use, embeddings, snapshot toàn repo, hơn 3 loại hook, chế độ quyền auto/dontAsk, đa provider trước khi xong lõi).
-- **Giới hạn 3 lần**: lặp test-sửa tối đa 3 lần. Nếu lần thứ 3 vẫn gặp lại đúng vấn đề đó, dừng, nghi ngờ cách tiếp cận, ghi các hướng đã thử và tìm hướng khác.
-- **Commit**: Claude tự commit, message theo Conventional Commits, có thể kèm thân với các dòng bắt đầu bằng `- `. KHÔNG có dòng `Co-Authored-By`.
-- **Không em dash / en dash** trong mọi file, chỉ dùng dấu gạch ngang `-`.
-- **Cấu trúc mới**: đề xuất cấu trúc với tác giả trước khi tạo package hoặc thư mục mới.
-- Chạy agent `reviewer` trước mỗi commit hoặc cuối mỗi bước lớn.
+- **Language**: everything in English (code, comments, docs, specs, plans, harness) except `docs/learn/` (Vietnamese) and the historical M1 plan `docs/superpowers/plans/2026-12-03-m1-agent-loop.md` (left as is).
+- **Learning notebook**: when code touches an AI/agent concept not yet in `docs/learn/INDEX.md`, use the `teach-concept` skill to write the concept file BEFORE writing that code. Not for UI or boilerplate. After each concept, ask the author 2-3 self-check questions.
+- **No built-in loops**: no Anthropic SDK Tool Runner, no `maxSteps`/`stopWhen` from any SDK. Write the loop yourself.
+- **Milestone scope**: no features beyond the current milestone. Non-goals are in spec section 2 (auto-mode, home-made sandbox, cloud/mobile, marketplace, ToolSearch, LSP, computer use, embeddings, whole-repo snapshots, more than 3 hook types, auto/dontAsk permission modes, multi-provider before the core is done).
+- **3-attempt limit**: at most 3 test-fix loops. If the 3rd still hits the same problem, stop, question the approach, write down what was tried and find another way.
+- **Commits**: Claude commits itself, Conventional Commits, optional body with lines starting with `- `. NO `Co-Authored-By` line.
+- **Git flow**: one branch per module (`feat/`, `chore/`, `test/`, `fix/`), stacked on the previous one if it is not merged yet. Merge only when the author asks, always with the `merge-module` skill (real PR, all commits kept, ` (#N)` on the last commit, original timestamps kept). Never push unless asked; the repo is public.
+- **No em dash / en dash** in any file, only the plain hyphen `-`.
+- **New structure**: propose the structure to the author before creating a new package or folder.
+- Run the `reviewer` agent before each commit or at the end of each big step.
 
-## Hook (ép buộc, trong `.claude/hooks/`)
+## Hooks (enforced, in `.claude/hooks/`)
 
-Chặn co-author, chặn vòng lặp có sẵn, chặn secret/.env, báo em dash trong `.md`, format + tsc cho `.ts`, nhắc ghi sổ tay khi `Stop`. Exit 2 là chặn, lý do in ra stderr.
+Block co-author lines, built-in loops, secrets/.env and `gh pr merge`; flag em dash in `.md`; prettier + tsc for `.ts`; remind about the notebook on `Stop`. Exit 2 blocks, reason on stderr.

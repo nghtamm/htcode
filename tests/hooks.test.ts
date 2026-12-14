@@ -29,6 +29,12 @@ describe("checkBash", () => {
   it("allows a short sk-ant- prefix", () => {
     expect(bash("echo sk-ant-").block).toBe(false);
   });
+  it("blocks gh pr merge", () => {
+    expect(bash("gh pr merge 3 --squash").block).toBe(true);
+    expect(bash("git fetch && gh pr merge 3").block).toBe(true);
+    expect(bash("gh pr create --base main").block).toBe(false);
+    expect(bash('git commit -m "chore: block gh pr merge"').block).toBe(false);
+  });
 });
 
 describe("checkWrite", () => {

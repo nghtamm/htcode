@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
-// ponytail: git status la xap xi cho "file doi trong luot nay" (gom ca thay doi cu chua commit).
+// ponytail: git status approximates "files changed this turn" (includes older uncommitted changes).
 export function needsLearnNote(changedPaths) {
   const codeChanged = changedPaths.some(
     (p) => p.startsWith("packages/core/") || p.startsWith("packages/providers/"),
@@ -26,9 +26,9 @@ function main() {
     .map((l) => l.slice(3).split(" -> ").pop());
   if (needsLearnNote(paths)) {
     console.error(
-      "Co file trong packages/core hoac packages/providers da doi nhung docs/learn/ chua doi. " +
-        "Kiem tra co concept AI/agent moi can tai lieu khong (skill teach-concept). " +
-        "Neu khong co concept moi, noi ro ly do roi dung lai.",
+      "packages/core or packages/providers changed but docs/learn/ did not. " +
+        "Check for a new AI/agent concept that needs a note (teach-concept skill). " +
+        "If there is none, say why and stop.",
     );
     process.exit(2);
   }

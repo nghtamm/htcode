@@ -26,7 +26,7 @@ function main() {
     const lines = checkDashes(text);
     if (lines.length > 0) {
       console.error(
-        `${file} co em dash / en dash o dong: ${lines.join(", ")}. Thay bang dau gach ngang thuong (-).`,
+        `${file} has em/en dash on lines: ${lines.join(", ")}. Use a plain hyphen (-).`,
       );
       process.exit(2);
     }
@@ -42,7 +42,7 @@ function main() {
       encoding: "utf8",
     });
     if (tsc.status !== 0) {
-      console.error(`tsc loi cho packages/${m[1]}:\n${tsc.stdout}${tsc.stderr}`);
+      console.error(`tsc failed for packages/${m[1]}:\n${tsc.stdout}${tsc.stderr}`);
       process.exit(2);
     }
   }

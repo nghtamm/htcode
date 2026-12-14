@@ -19,7 +19,7 @@ export interface CreateMessageOptions {
 
 const ANTHROPIC_VERSION = "2026-10-21";
 
-/** Gửi đúng một request tới Messages API, không retry (M1). */
+/** Sends exactly one request to the Messages API, no retry (M1). */
 export async function createMessage(
   req: MessagesRequest,
   opts: CreateMessageOptions,
@@ -54,7 +54,7 @@ export async function createMessage(
       if (parsed.error?.type) errorType = parsed.error.type;
       if (parsed.error?.message) message = parsed.error.message;
     } catch {
-      // body không phải JSON: giữ errorType "unknown"
+      // body is not JSON: keep errorType "unknown"
     }
     throw new AnthropicHttpError(res.status, errorType, message);
   }
