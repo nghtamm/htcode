@@ -33,6 +33,14 @@ function killGroup(pid: number | undefined): void {
   }
 }
 
+/** Pids (= process group ids) of bash commands that are still running. */
+const liveGroups = new Set<number>();
+
+/** Kills every running bash command's process group. Used on SIGINT/SIGTERM/SIGHUP. */
+export function killAllBashGroups(): void {
+  for (const pid of liveGroups) killGroup(pid);
+}
+
 async function formatOutput(text: string, cwd: string): Promise<string> {
   if (text.length <= MAX_OUTPUT_CHARS) return text;
   const dir = join(cwd, ".htcode");
@@ -97,15 +105,19 @@ export const bashTool: Tool = {
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
       });
+      const pid = child.pid;
+      if (pid !== undefined) liveGroups.add(pid);
+      child.stdout.setEncoding("utf8");
+      child.stderr.setEncoding("utf8");
       let text = "";
       let timedOut = false;
       let code: number | null = null;
       let capped = false;
       let done = false;
       let graceTimer: NodeJS.Timeout | undefined;
-      const append = (b: Buffer) => {
+      const append = (b: string) => {
         if (capped) return;
-        text += b.toString("utf8");
+        text += b;
         if (text.length >= MAX_CAPTURE_CHARS) {
           text = text.slice(0, MAX_CAPTURE_CHARS);
           capped = true;
@@ -116,6 +128,7 @@ export const bashTool: Tool = {
       const finish = () => {
         if (done) return;
         done = true;
+        if (pid !== undefined) liveGroups.delete(pid);
         clearTimeout(timer);
         clearTimeout(graceTimer);
         resolve({ text, code, timedOut, capped });

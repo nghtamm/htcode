@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAnthropicSender } from "@htcode/providers";
 import { runAgent, type CreateMessageFn } from "../agent/loop.js";
+import { killAllBashGroups } from "../tools/bash.js";
 import { defaultTools } from "../tools/registry.js";
 import { parseArgs } from "./args.js";
 import { withDebugLog } from "./debug-log.js";
@@ -64,6 +65,18 @@ async function main(): Promise<void> {
 
   console.log(`\n${formatSummary(result, perTurn)}`);
   if (result.stopReason !== "end_turn") process.exitCode = 1;
+}
+
+// bash children run in their own process group, so a terminal signal reaches only node.
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+  ["SIGHUP", 129],
+] as const) {
+  process.on(signal, () => {
+    killAllBashGroups();
+    process.exit(code);
+  });
 }
 
 main().catch((e: unknown) => {

@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { bashTool } from "../../src/tools/bash.js";
+import { bashTool, killAllBashGroups } from "../../src/tools/bash.js";
 import { makeCtx, makeTmp } from "./helpers.js";
 
 function pgrep(pattern: string): string {
@@ -19,7 +19,7 @@ describe("bash", () => {
     if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = savedKey;
     try {
-      execSync('pkill -9 -f "sleep 31.7"; pkill -9 -x yes');
+      execSync('pkill -9 -f "sleep 31.7"; pkill -9 -f "sleep 43.21"; pkill -9 -f htcode-cap-probe');
     } catch {
       // nothing to kill
     }
@@ -89,12 +89,34 @@ describe("bash", () => {
   it("caps endless output, kills the command and spills", async () => {
     const cwd = makeTmp();
     const t = Date.now();
-    const r = await bashTool.execute({ command: "yes" }, makeCtx(cwd));
+    const r = await bashTool.execute({ command: "yes htcode-cap-probe" }, makeCtx(cwd));
     expect(Date.now() - t).toBeLessThan(20000);
     expect(r.isError).toBe(true);
     expect(r.content).toContain("Output limit of 10000000 characters reached; command killed.");
     expect(r.content).toContain(".htcode/tool-output/");
     await new Promise((res) => setTimeout(res, 200));
-    expect(() => execSync("pgrep -x yes", { stdio: "pipe" })).toThrow();
+    expect(() => execSync("pgrep -f htcode-cap-probe", { stdio: "pipe" })).toThrow();
+  });
+
+  it("keeps a multibyte character that is split across two chunks", async () => {
+    const r = await bashTool.execute(
+      { command: "printf '\\xe2\\x82'; sleep 0.3; printf '\\xac'" },
+      makeCtx(makeTmp()),
+    );
+    expect(r.content).toContain("\u20ac");
+    expect(r.content).not.toContain("\ufffd");
+  });
+
+  it("killAllBashGroups kills commands that are still running", async () => {
+    const p = bashTool.execute({ command: "sleep 43.21" }, makeCtx(makeTmp()));
+    for (let i = 0; i < 50 && pgrep("sleep 43.21") === ""; i++) {
+      await new Promise((res) => setTimeout(res, 100));
+    }
+    expect(pgrep("sleep 43.21")).not.toBe("");
+    killAllBashGroups();
+    const r = await p;
+    expect(r.isError).toBe(true);
+    await new Promise((res) => setTimeout(res, 200));
+    expect(pgrep("sleep 43.21")).toBe("");
   });
 });
