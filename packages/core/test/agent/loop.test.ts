@@ -301,6 +301,9 @@ describe("runAgent", () => {
   it("throws before any request when maxCostUsd is set and the model has no price", async () => {
     const { createMessage } = script([]);
     await expect(run(createMessage, { maxCostUsd: 1 }).p).rejects.toThrow(/no pricing/);
+    await expect(run(createMessage, { maxCostUsd: 1 }).p).rejects.toThrow(
+      /--max-cost.*claude-haiku-5-5.*claude-sonnet-5-5.*claude-opus-5-5/,
+    );
     expect(createMessage).not.toHaveBeenCalled();
   });
 });

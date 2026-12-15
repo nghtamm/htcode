@@ -32,6 +32,11 @@ export function hasPricing(model: string): boolean {
   return Object.hasOwn(PRICES, model);
 }
 
+/** Ids of every model with a known price. */
+export function pricedModels(): string[] {
+  return Object.keys(PRICES);
+}
+
 /** Cost in USD of one response, or null when the model has no known price. */
 export function costUsd(model: string, usage: Usage): number | null {
   if (!hasPricing(model)) return null;

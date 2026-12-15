@@ -1,6 +1,7 @@
 import {
   costUsd,
   hasPricing,
+  pricedModels,
   type MessageParam,
   type MessagesRequest,
   type MessagesResponse,
@@ -70,7 +71,9 @@ function textOf(content: MessagesResponse["content"]): string {
 
 export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   if (opts.maxCostUsd !== undefined && !hasPricing(opts.model)) {
-    throw new Error(`maxCostUsd is set but model "${opts.model}" has no pricing`);
+    throw new Error(
+      `--max-cost needs a priced model, but "${opts.model}" has no pricing. Priced models: ${pricedModels().join(", ")}`,
+    );
   }
   const registry = createToolRegistry(opts.tools);
   const ctx: ToolContext = { cwd: opts.cwd, readFiles: new Set() };
