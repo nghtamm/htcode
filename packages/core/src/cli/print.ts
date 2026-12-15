@@ -21,7 +21,17 @@ export function formatEvent(e: AgentEvent): string {
   }
 }
 
+/** Connection failures are APIErrors without an HTTP status; keep the cause code (e.g. ENOTFOUND). */
+export function connectionErrorMessage(e: Error): string {
+  const cause = e.cause as { code?: unknown } | undefined;
+  const code = typeof cause?.code === "string" ? cause.code : undefined;
+  return code && !e.message.includes(code) ? `${e.message} (${code})` : e.message;
+}
+
 export function formatError(e: unknown): string {
+  if (e instanceof APIError && e.status === undefined) {
+    return `Connection error: ${connectionErrorMessage(e)}`;
+  }
   if (e instanceof APIError) {
     return `API error ${e.status}: ${e.message}`;
   }

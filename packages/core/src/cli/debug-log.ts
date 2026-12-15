@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { APIError } from "@htcode/providers";
 import type { CreateMessageFn } from "../agent/loop.js";
+import { connectionErrorMessage } from "./print.js";
 
 export type WriteFn = (file: string, content: string) => Promise<void>;
 
@@ -40,9 +41,11 @@ export function withDebugLog(
       return response;
     } catch (e) {
       const error =
-        e instanceof APIError
-          ? { status: e.status, message: e.message }
-          : { message: e instanceof Error ? e.message : String(e) };
+        e instanceof APIError && e.status === undefined
+          ? { status: 0, errorType: "network_error", message: connectionErrorMessage(e) }
+          : e instanceof APIError
+            ? { status: e.status, message: e.message }
+            : { message: e instanceof Error ? e.message : String(e) };
       await log({ request: req, error });
       throw e;
     }

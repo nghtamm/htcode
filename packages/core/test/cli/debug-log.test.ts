@@ -1,7 +1,12 @@
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { APIError, type MessagesRequest, type MessagesResponse } from "@htcode/providers";
+import {
+  APIError,
+  createAnthropicSender,
+  type MessagesRequest,
+  type MessagesResponse,
+} from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
 import { withDebugLog } from "../../src/cli/debug-log.js";
 
@@ -37,6 +42,29 @@ describe("withDebugLog", () => {
       {
         request: req,
         error: { status: 429, message: "429 slow down" },
+      },
+    ]);
+  });
+
+  it("logs connection errors as network_error with the cause code", async () => {
+    const dir = tmp();
+    const sender = createAnthropicSender({
+      apiKey: "k",
+      maxRetries: 0,
+      fetch: (async () => {
+        throw Object.assign(new Error("getaddrinfo failed"), { code: "ENOTFOUND" });
+      }) as unknown as typeof fetch,
+    });
+    const send = withDebugLog(sender, dir);
+    await expect(send(req)).rejects.toBeInstanceOf(APIError);
+    expect(readAll(dir)).toEqual([
+      {
+        request: req,
+        error: {
+          status: 0,
+          errorType: "network_error",
+          message: "Connection to api.anthropic.com failed: ENOTFOUND",
+        },
       },
     ]);
   });
