@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AnthropicHttpError, type MessagesRequest, type MessagesResponse } from "@htcode/providers";
+import { APIError, type MessagesRequest, type MessagesResponse } from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
 import { withDebugLog } from "../../src/cli/debug-log.js";
 
@@ -28,7 +28,7 @@ describe("withDebugLog", () => {
 
   it("writes {request, error} on API error and rethrows the same error", async () => {
     const dir = tmp();
-    const err = new AnthropicHttpError(429, "rate_limit_error", "slow down");
+    const err = APIError.generate(429, undefined, "slow down", new Headers());
     const send = withDebugLog(async () => {
       throw err;
     }, dir);
@@ -36,7 +36,7 @@ describe("withDebugLog", () => {
     expect(readAll(dir)).toEqual([
       {
         request: req,
-        error: { status: 429, errorType: "rate_limit_error", message: "slow down" },
+        error: { status: 429, message: "429 slow down" },
       },
     ]);
   });

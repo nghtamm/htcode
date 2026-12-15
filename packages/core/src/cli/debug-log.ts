@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { AnthropicHttpError } from "@htcode/providers";
+import { APIError } from "@htcode/providers";
 import type { CreateMessageFn } from "../agent/loop.js";
 
 export type WriteFn = (file: string, content: string) => Promise<void>;
@@ -40,8 +40,8 @@ export function withDebugLog(
       return response;
     } catch (e) {
       const error =
-        e instanceof AnthropicHttpError
-          ? { status: e.status, errorType: e.errorType, message: e.message }
+        e instanceof APIError
+          ? { status: e.status, message: e.message }
           : { message: e instanceof Error ? e.message : String(e) };
       await log({ request: req, error });
       throw e;

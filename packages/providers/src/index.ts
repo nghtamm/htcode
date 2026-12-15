@@ -1,6 +1,6 @@
 export * from "./anthropic/types.js";
 export {
-  AnthropicHttpError,
-  createMessage,
-  type CreateMessageOptions,
+  APIError,
+  createAnthropicSender,
+  type AnthropicSenderOptions,
 } from "./anthropic/client.js";

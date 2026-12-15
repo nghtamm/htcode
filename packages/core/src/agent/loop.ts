@@ -41,17 +41,12 @@ export interface RunAgentOptions {
   onEvent?: (e: AgentEvent) => void;
 }
 
-function isToolUse(block: { type: string }): block is ToolUseBlock {
+function isToolUse(block: MessagesResponse["content"][number]): block is ToolUseBlock {
   return block.type === "tool_use";
 }
 
 function textOf(content: MessagesResponse["content"]): string {
-  return content
-    .filter(
-      (b): b is { type: "text"; text: string } => b.type === "text" && typeof b.text === "string",
-    )
-    .map((b) => b.text)
-    .join("");
+  return content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
 }
 
 export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
@@ -84,7 +79,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       output_config: { effort: opts.effort },
     });
     turns++;
-    raw = response.stop_reason;
+    raw = response.stop_reason ?? "unknown";
     totalUsage.input_tokens += response.usage.input_tokens;
     totalUsage.output_tokens += response.usage.output_tokens;
     emit({ type: "turn_usage", turn: turns, usage: response.usage });
@@ -93,7 +88,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     messages.push({ role: "assistant", content: response.content });
     finalText = textOf(response.content);
     for (const block of response.content) {
-      if (block.type === "text" && typeof block.text === "string") {
+      if (block.type === "text") {
         emit({ type: "assistant_text", text: block.text });
       }
     }

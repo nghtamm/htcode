@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { AnthropicHttpError } from "@htcode/providers";
+import { APIError } from "@htcode/providers";
 import { formatError, formatEvent } from "../../src/cli/print.js";
 
 describe("formatError", () => {
   it("formats API errors", () => {
-    expect(formatError(new AnthropicHttpError(429, "rate_limit_error", "slow down"))).toBe(
-      "API error 429 (rate_limit_error): slow down",
+    expect(formatError(APIError.generate(429, undefined, "slow down", new Headers()))).toBe(
+      "API error 429: 429 slow down",
     );
   });
 

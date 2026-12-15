@@ -1,4 +1,4 @@
-import { AnthropicHttpError } from "@htcode/providers";
+import { APIError } from "@htcode/providers";
 import type { AgentEvent } from "../agent/loop.js";
 
 const MAX_INPUT_CHARS = 120;
@@ -22,8 +22,8 @@ export function formatEvent(e: AgentEvent): string {
 }
 
 export function formatError(e: unknown): string {
-  if (e instanceof AnthropicHttpError) {
-    return `API error ${e.status} (${e.errorType}): ${e.message}`;
+  if (e instanceof APIError) {
+    return `API error ${e.status}: ${e.message}`;
   }
   const message = e instanceof Error ? e.message : String(e);
   return `Error: ${message}`;

@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createMessage } from "@htcode/providers";
+import { createAnthropicSender } from "@htcode/providers";
 import { runAgent, type CreateMessageFn } from "../agent/loop.js";
 import { defaultTools } from "../tools/registry.js";
 import { parseArgs } from "./args.js";
@@ -35,7 +35,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  let send: CreateMessageFn = (req) => createMessage(req, { apiKey });
+  let send: CreateMessageFn = createAnthropicSender({ apiKey });
   if (args.debug) send = withDebugLog(send, join(repoRoot, ".htcode", "debug"));
 
   const result = await runAgent({

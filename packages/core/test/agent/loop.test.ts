@@ -1,14 +1,11 @@
 import type { MessageParam, MessagesRequest, MessagesResponse } from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
 import { runAgent, type AgentEvent } from "../../src/agent/loop.js";
+import { fakeMessage } from "./helpers.js";
 import { defaultTools } from "../../src/tools/registry.js";
 import type { Tool } from "../../src/tools/types.js";
 
-const usage = { input_tokens: 10, output_tokens: 5 };
-
-function resp(content: MessagesResponse["content"], stop_reason: string): MessagesResponse {
-  return { id: "msg", model: "m", content, stop_reason, usage };
-}
+const resp = fakeMessage;
 
 function script(responses: MessagesResponse[]) {
   const requests: MessagesRequest[] = [];
@@ -125,7 +122,7 @@ describe("runAgent", () => {
     const r = await run(createMessage).p;
     expect(r.stopReason).toBe("end_turn");
     const user = requests[1]!.messages[2]!;
-    const b = (user.content as Array<Record<string, unknown>>)[0]!;
+    const b = (user.content as unknown as Array<Record<string, unknown>>)[0]!;
     expect(b.is_error).toBe(true);
     expect(b.content).toContain("Unknown tool");
   });
@@ -143,7 +140,7 @@ describe("runAgent", () => {
     ]);
     const r = await run(createMessage, { tools: [boom] }).p;
     expect(r.stopReason).toBe("end_turn");
-    const b = (requests[1]!.messages[2]!.content as Array<Record<string, unknown>>)[0]!;
+    const b = (requests[1]!.messages[2]!.content as unknown as Array<Record<string, unknown>>)[0]!;
     expect(b.is_error).toBe(true);
     expect(b.content).toContain("kaput");
   });
