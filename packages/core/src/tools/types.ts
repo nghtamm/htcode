@@ -13,6 +13,8 @@ export interface ToolOutcome {
 
 export interface Tool {
   definition: ToolDefinition;
+  /** True when the tool never changes state, so it may run concurrently with other read-only tools. */
+  readOnly: boolean;
   execute(input: unknown, ctx: ToolContext): Promise<ToolOutcome>;
 }
 

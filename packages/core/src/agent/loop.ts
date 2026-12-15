@@ -154,24 +154,52 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       return finish("max_cost", raw);
     }
 
+    // Consecutive read-only tools overlap; a write tool runs alone. Results keep tool_use order.
     const results: ToolResultBlock[] = [];
-    for (const use of uses) {
-      emit({ type: "tool_call", id: use.id, name: use.name, input: use.input });
-      const outcome = await runTool(registry.get(use.name), use.name, use.input, ctx);
-      emit({ type: "tool_result", id: use.id, content: outcome.content, isError: outcome.isError });
-      const block: ToolResultBlock = {
-        type: "tool_result",
-        tool_use_id: use.id,
-        content: outcome.content,
-      };
-      if (outcome.isError) block.is_error = true;
-      results.push(block);
+    for (const batch of batchToolUses(uses, registry.get)) {
+      const blocks = await Promise.all(
+        batch.map(async (use) => {
+          emit({ type: "tool_call", id: use.id, name: use.name, input: use.input });
+          const outcome = await runTool(registry.get(use.name), use.name, use.input, ctx);
+          emit({
+            type: "tool_result",
+            id: use.id,
+            content: outcome.content,
+            isError: outcome.isError,
+          });
+          const block: ToolResultBlock = {
+            type: "tool_result",
+            tool_use_id: use.id,
+            content: outcome.content,
+          };
+          if (outcome.isError) block.is_error = true;
+          return block;
+        }),
+      );
+      results.push(...blocks);
     }
     messages.push({ role: "user", content: results });
   }
 
   // Cap reached right after a turn whose tool_results were already appended.
   return finish("max_turns", raw);
+}
+
+/** Cuts tool_use blocks into batches: runs of read-only tools, or one write tool alone. */
+function batchToolUses(
+  uses: ToolUseBlock[],
+  get: (name: string) => Tool | undefined,
+): ToolUseBlock[][] {
+  const batches: ToolUseBlock[][] = [];
+  let prevReadOnly = false;
+  for (const use of uses) {
+    // Unknown tools only return an error, so they count as read-only.
+    const readOnly = get(use.name)?.readOnly ?? true;
+    if (readOnly && prevReadOnly) batches[batches.length - 1]!.push(use);
+    else batches.push([use]);
+    prevReadOnly = readOnly;
+  }
+  return batches;
 }
 
 async function runTool(

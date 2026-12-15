@@ -6,6 +6,7 @@ const DEFAULT_LIMIT = 2000;
 const MAX_LINE_CHARS = 2000;
 
 export const readFileTool: Tool = {
+  readOnly: true,
   definition: {
     name: "read_file",
     description:

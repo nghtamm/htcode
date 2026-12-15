@@ -5,6 +5,7 @@ import { asObject, fail, ok, type Tool } from "./types.js";
 const IGNORED = new Set([".git", "node_modules"]);
 
 export const listFilesTool: Tool = {
+  readOnly: true,
   definition: {
     name: "list_files",
     description:

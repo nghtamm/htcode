@@ -130,6 +130,7 @@ describe("runAgent", () => {
 
   it("returns is_error when a tool throws and keeps going", async () => {
     const boom: Tool = {
+      readOnly: false,
       definition: { name: "boom", description: "d", input_schema: { type: "object" } },
       execute: async () => {
         throw new Error("kaput");
@@ -149,6 +150,7 @@ describe("runAgent", () => {
   it("stops on max_tokens without executing tools", async () => {
     const execute = vi.fn(async () => ({ content: "x", isError: false }));
     const tool: Tool = {
+      readOnly: false,
       definition: { name: "t", description: "d", input_schema: { type: "object" } },
       execute,
     };
@@ -252,6 +254,7 @@ describe("runAgent", () => {
   it("closes dangling tool_use on max_tokens and runs no tool", async () => {
     const execute = vi.fn(async () => ({ content: "edited", isError: false }));
     const edit: Tool = {
+      readOnly: false,
       definition: { name: "edit_file", description: "d", input_schema: { type: "object" } },
       execute,
     };
@@ -265,6 +268,7 @@ describe("runAgent", () => {
   it("stops with max_cost before the next request once the cap is reached", async () => {
     const execute = vi.fn(async () => ({ content: "ok", isError: false }));
     const t: Tool = {
+      readOnly: false,
       definition: { name: "t", description: "d", input_schema: { type: "object" } },
       execute,
     };
@@ -298,5 +302,75 @@ describe("runAgent", () => {
     const { createMessage } = script([]);
     await expect(run(createMessage, { maxCostUsd: 1 }).p).rejects.toThrow(/no pricing/);
     expect(createMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("parallel read-only tools", () => {
+  const out = (content: string) => ({ content, isError: false });
+  function mk(
+    name: string,
+    readOnly: boolean,
+    run: () => Promise<void> = async () => {},
+    log: string[] = [],
+  ): Tool {
+    return {
+      readOnly,
+      definition: { name, description: name, input_schema: { type: "object", properties: {} } },
+      async execute() {
+        log.push(`${name}:start`);
+        await run();
+        log.push(`${name}:end`);
+        return out(name);
+      },
+    } as Tool;
+  }
+  const twoCalls = (a: string, b: string, c?: string) =>
+    resp([toolUse("1", a), toolUse("2", b), ...(c ? [toolUse("3", c)] : [])], "tool_use");
+  const done = resp([{ type: "text", text: "ok" }], "end_turn");
+
+  it("runs consecutive read-only tools concurrently", async () => {
+    let started = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((r) => (release = r));
+    const wait = async () => {
+      started++;
+      if (started === 2) release();
+      await barrier;
+    };
+    const tools = [mk("r1", true, wait), mk("r2", true, wait)];
+    const { createMessage } = script([twoCalls("r1", "r2"), done]);
+    const r = await run(createMessage, { tools }).p;
+    expect(r.stopReason).toBe("end_turn");
+    expect(started).toBe(2);
+  }, 1000);
+
+  it("runs a write tool alone, after earlier reads and before later reads", async () => {
+    const log: string[] = [];
+    const tick = () => new Promise<void>((r) => setTimeout(r, 5));
+    const tools = [mk("r1", true, tick, log), mk("w", false, tick, log), mk("r2", true, tick, log)];
+    const { createMessage } = script([twoCalls("r1", "w", "r2"), done]);
+    await run(createMessage, { tools }).p;
+    expect(log).toEqual(["r1:start", "r1:end", "w:start", "w:end", "r2:start", "r2:end"]);
+  });
+
+  it("returns results in tool_use order even when a later read finishes first", async () => {
+    const tools = [
+      mk("r1", true, () => new Promise<void>((r) => setTimeout(r, 30))),
+      mk("r2", true),
+    ];
+    const { createMessage } = script([twoCalls("r1", "r2"), done]);
+    const { p, events } = run(createMessage, { tools });
+    const r = await p;
+    const results = (r.messages[2]!.content as Array<{ tool_use_id: string; content: string }>).map(
+      (b) => [b.tool_use_id, b.content],
+    );
+    expect(results).toEqual([
+      ["1", "r1"],
+      ["2", "r2"],
+    ]);
+    const order = events
+      .filter((e) => e.type === "tool_result")
+      .map((e) => (e as { id: string }).id);
+    expect(order).toEqual(["2", "1"]);
   });
 });

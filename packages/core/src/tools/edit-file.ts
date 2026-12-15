@@ -14,6 +14,7 @@ function countMatches(text: string, needle: string): number {
 }
 
 export const editFileTool: Tool = {
+  readOnly: false,
   definition: {
     name: "edit_file",
     description:
