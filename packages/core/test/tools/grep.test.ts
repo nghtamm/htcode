@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { grepTool } from "../../src/tools/grep.js";
+import { createGrepTool, grepTool } from "../../src/tools/grep.js";
 import { makeCtx, makeTmp, makeTree } from "./helpers.js";
 
 describe("grep", () => {
@@ -78,7 +78,7 @@ describe("grep", () => {
     expect(r.content).toBe("No matches.");
   });
 
-  it("does not search inside a real .git dir, even when path points at it", async () => {
+  it("searches inside a real .git dir only when path points at it", async () => {
     const cwd = makeTmp();
     mkdirSync(join(cwd, ".git"));
     writeFileSync(join(cwd, ".git", "config"), "foo\n");
@@ -86,8 +86,16 @@ describe("grep", () => {
     const ctx = makeCtx(cwd);
     expect((await grepTool.execute({ pattern: "foo" }, ctx)).content).toBe("a.txt:1: foo");
     expect((await grepTool.execute({ pattern: "foo", path: ".git" }, ctx)).content).toBe(
-      "No matches.",
+      ".git/config:1: foo",
     );
+  });
+
+  it("searches inside node_modules when path points there", async () => {
+    const r = await grepTool.execute(
+      { pattern: "foo", path: "node_modules/x" },
+      makeCtx(makeTree()),
+    );
+    expect(r.content).toBe("node_modules/x/i.js:1: foo");
   });
 
   it("does not split a surrogate pair when it truncates a line", async () => {
@@ -98,11 +106,14 @@ describe("grep", () => {
     expect(r.content).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
   });
 
-  it("stops a catastrophic regex after 10 s with an error", async () => {
+  it("stops a catastrophic regex after the timeout with an error", async () => {
     const cwd = makeTmp();
     writeFileSync(join(cwd, "evil.txt"), "a".repeat(40) + "b\n");
-    const r = await grepTool.execute({ pattern: "(a+)+$" }, makeCtx(cwd));
+    const grep = createGrepTool({ timeoutMs: 1000 });
+    const r = await grep.execute({ pattern: "(a+)+$" }, makeCtx(cwd));
     expect(r.isError).toBe(true);
-    expect(r.content).toBe("Regex search timed out after 10000 ms; simplify the pattern.");
-  }, 15_000);
+    expect(r.content).toBe(
+      "Search timed out after 1000 ms; narrow the path or simplify the pattern.",
+    );
+  }, 5000);
 });

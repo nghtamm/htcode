@@ -87,7 +87,7 @@ describe("glob", () => {
     expect(r.content).toBe("src/a.ts");
   });
 
-  it("never lists files of a real .git dir, even when the pattern names it", async () => {
+  it("lists files of a real .git dir only when path points at it", async () => {
     const cwd = makeTmp();
     mkdirSync(join(cwd, ".git"));
     writeFileSync(join(cwd, ".git", "config"), "x");
@@ -101,7 +101,22 @@ describe("glob", () => {
       "No files matched.",
     );
     expect((await globTool.execute({ pattern: "*", path: ".git" }, makeCtx(cwd))).content).toBe(
-      "No files matched.",
+      ".git/config",
     );
+  });
+
+  it("searches inside node_modules when path points there", async () => {
+    const r = await globTool.execute(
+      { pattern: "**/*", path: "node_modules/x" },
+      makeCtx(makeTree()),
+    );
+    expect(r.content).toBe("node_modules/x/i.js");
+  });
+
+  it("skips a symlink into node_modules when the search root is a subdirectory", async () => {
+    const cwd = makeTree();
+    symlinkSync(join(cwd, "node_modules", "x", "i.js"), join(cwd, "src", "linked.js"));
+    const r = await globTool.execute({ pattern: "**/*.js", path: "src" }, makeCtx(cwd));
+    expect(r.content).toBe("src/b.js");
   });
 });

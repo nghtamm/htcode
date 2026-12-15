@@ -1,7 +1,7 @@
 // Runs in a worker thread so a runaway regex can be stopped with worker.terminate().
 // Loaded as a .ts file by Node's built-in type stripping: keep it free of relative imports.
 import { open, readFile, stat } from "node:fs/promises";
-import { parentPort, workerData } from "node:worker_threads";
+import { isMainThread, parentPort, workerData } from "node:worker_threads";
 
 export interface GrepJob {
   pattern: string;
@@ -56,4 +56,6 @@ async function search(job: GrepJob): Promise<GrepJobResult> {
   return { lines, capped: false };
 }
 
-parentPort?.postMessage(await search(workerData as GrepJob));
+if (!isMainThread && parentPort) {
+  parentPort.postMessage(await search(workerData as GrepJob));
+}

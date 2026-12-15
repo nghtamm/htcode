@@ -1,5 +1,5 @@
 import { glob, realpath, stat } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { relativeInside, resolveInsideCwd } from "./paths.js";
 import { asObject, fail, ok, type Tool, type ToolOutcome } from "./types.js";
 
@@ -15,7 +15,8 @@ export interface Candidate {
 
 /**
  * Lists regular files matching `pattern` under `path` (default '.'), skipping
- * node_modules/.git (by name and by real path) and anything whose real path escapes cwd.
+ * node_modules/.git below that root (by name and by real path) and anything whose real
+ * path escapes cwd. A `path` that points into node_modules or .git is searched.
  * Each real file appears once. Sorted by rel path.
  * Returns an error message string when `path` is not usable.
  */
@@ -46,8 +47,14 @@ export async function listCandidates(
     }
     const rel = relativeInside(realCwd, abs);
     if (rel === null || seen.has(abs)) continue;
-    // A symlink can lead into node_modules or .git: check the real path too.
-    if (rel.split(sep).some((part) => IGNORED.has(part))) continue;
+    // A symlink can lead into node_modules or .git: check the real path too. Relative to the
+    // search root, so an explicit `path` inside one of them still works.
+    if (
+      relative(root, abs)
+        .split(sep)
+        .some((part) => IGNORED.has(part))
+    )
+      continue;
     try {
       if (!(await stat(abs)).isFile()) continue;
     } catch {
@@ -67,7 +74,7 @@ export const globTool: Tool = {
     description:
       "Find files by glob pattern (for example '**/*.ts'). Returns paths relative to the project directory, sorted, one per line " +
       `(max ${MAX_MATCHES}). Skips node_modules and .git. ` +
-      "Dot-directories (for example .github) are skipped unless the pattern names them, as in '.github/**/*.yml'.",
+      "Dot-files and dot-directories (e.g. .env, .github) are skipped unless the pattern names them explicitly.",
     input_schema: {
       type: "object",
       properties: {
