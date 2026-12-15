@@ -53,6 +53,27 @@ describe("createAnthropicSender", () => {
     expect(headerOf(init, "anthropic-version")).toBe("2026-10-21");
   });
 
+  it("ignores ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN from the environment", async () => {
+    const saved = {
+      url: process.env.ANTHROPIC_BASE_URL,
+      tok: process.env.ANTHROPIC_AUTH_TOKEN,
+    };
+    process.env.ANTHROPIC_BASE_URL = "http://example.invalid";
+    process.env.ANTHROPIC_AUTH_TOKEN = "env-token";
+    try {
+      const { f, send } = setup(200, message);
+      await send(req);
+      const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url.startsWith("https://api.anthropic.com/v1/messages")).toBe(true);
+      expect(headerOf(init, "authorization")).toBe("Bearer k");
+    } finally {
+      if (saved.url === undefined) delete process.env.ANTHROPIC_BASE_URL;
+      else process.env.ANTHROPIC_BASE_URL = saved.url;
+      if (saved.tok === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN;
+      else process.env.ANTHROPIC_AUTH_TOKEN = saved.tok;
+    }
+  });
+
   it("sends the request body unchanged and never adds sampling params", async () => {
     const { f, send } = setup(200, message);
     await send(req);
