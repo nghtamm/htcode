@@ -43,18 +43,28 @@ export function killAllBashGroups(): void {
 
 async function formatOutput(text: string, cwd: string): Promise<string> {
   if (text.length <= MAX_OUTPUT_CHARS) return text;
+  const omitted = text.length - HEAD_CHARS - TAIL_CHARS;
+  let note: string;
+  try {
+    const file = await spill(text, cwd);
+    note = `[... ${omitted} characters omitted. Full output: .htcode/tool-output/${file}. Use read_file with offset to see more.]`;
+  } catch (e) {
+    // EACCES, ENOSPC...: the preview is still worth returning.
+    const reason = e instanceof Error ? e.message : String(e);
+    note = `[... ${omitted} characters omitted; could not write full output: ${reason}]`;
+  }
+  return `${text.slice(0, HEAD_CHARS)}\n${note}\n${text.slice(text.length - TAIL_CHARS)}`;
+}
+
+/** Saves the full output under .htcode/tool-output and returns the file name. */
+async function spill(text: string, cwd: string): Promise<string> {
   const dir = join(cwd, ".htcode");
   const file = `bash-${Date.now()}.txt`;
   await mkdir(join(dir, "tool-output"), { recursive: true });
   const ignore = join(dir, ".gitignore");
   if (!existsSync(ignore)) await writeFile(ignore, "*\n", "utf8");
   await writeFile(join(dir, "tool-output", file), text, "utf8");
-  const omitted = text.length - HEAD_CHARS - TAIL_CHARS;
-  return (
-    text.slice(0, HEAD_CHARS) +
-    `\n[... ${omitted} characters omitted. Full output: .htcode/tool-output/${file}. Use read_file with offset to see more.]\n` +
-    text.slice(text.length - TAIL_CHARS)
-  );
+  return file;
 }
 
 export const bashTool: Tool = {
@@ -96,6 +106,7 @@ export const bashTool: Tool = {
     const run = await new Promise<{
       text: string;
       code: number | null;
+      signal: NodeJS.Signals | null;
       timedOut: boolean;
       capped: boolean;
     }>((resolve) => {
@@ -112,9 +123,14 @@ export const bashTool: Tool = {
       let text = "";
       let timedOut = false;
       let code: number | null = null;
+      let signal: NodeJS.Signals | null = null;
       let capped = false;
       let done = false;
       let graceTimer: NodeJS.Timeout | undefined;
+      /** Gives the pipes CLOSE_GRACE_MS to close, then finishes anyway. Armed once. */
+      const armGrace = () => {
+        graceTimer ??= setTimeout(finish, CLOSE_GRACE_MS);
+      };
       const append = (b: string) => {
         if (capped) return;
         text += b;
@@ -122,7 +138,7 @@ export const bashTool: Tool = {
           text = text.slice(0, MAX_CAPTURE_CHARS);
           capped = true;
           killGroup(child.pid);
-          graceTimer = setTimeout(finish, CLOSE_GRACE_MS);
+          armGrace();
         }
       };
       const finish = () => {
@@ -131,12 +147,15 @@ export const bashTool: Tool = {
         if (pid !== undefined) liveGroups.delete(pid);
         clearTimeout(timer);
         clearTimeout(graceTimer);
-        resolve({ text, code, timedOut, capped });
+        // A process outside the group may still hold the pipes: stop reading them.
+        child.stdout.destroy();
+        child.stderr.destroy();
+        resolve({ text, code, signal, timedOut, capped });
       };
       const timer = setTimeout(() => {
         timedOut = true;
         killGroup(child.pid);
-        graceTimer = setTimeout(finish, CLOSE_GRACE_MS);
+        armGrace();
       }, timeoutMs);
 
       child.stdout.on("data", append);
@@ -145,14 +164,18 @@ export const bashTool: Tool = {
         text += `Failed to start bash: ${e.message}\n`;
         finish();
       });
-      child.on("exit", (c) => {
+      child.on("exit", (c, sig) => {
         code = c ?? code;
+        signal = sig ?? signal;
+        // It exited on its own: a later timeout would be a false report.
+        clearTimeout(timer);
         // Kill leftovers (background children) so they cannot hold the pipes open.
         killGroup(child.pid);
-        graceTimer = setTimeout(finish, CLOSE_GRACE_MS);
+        armGrace();
       });
-      child.on("close", (c) => {
+      child.on("close", (c, sig) => {
         code = c ?? code;
+        signal = sig ?? signal;
         finish();
       });
     });
@@ -165,7 +188,7 @@ export const bashTool: Tool = {
     if (run.capped) {
       body += `Output limit of ${MAX_CAPTURE_CHARS} characters reached; command killed.\n`;
     }
-    body += `exit code: ${run.code ?? "none"}`;
+    body += `exit code: ${run.code ?? (run.signal ? `none (${run.signal})` : "none")}`;
     const outcome: ToolOutcome = {
       content: body,
       isError: run.timedOut || run.capped || run.code !== 0,

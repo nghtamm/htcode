@@ -1,27 +1,45 @@
 import { execSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { bashTool, killAllBashGroups } from "../../src/tools/bash.js";
 import { makeCtx, makeTmp } from "./helpers.js";
 
+/** "sleep 31.7" -> "[s]leep 31.7": the regex no longer matches the sh that runs pgrep/pkill. */
+function selfSafe(pattern: string): string {
+  return `[${pattern[0]}]${pattern.slice(1)}`;
+}
+
 function pgrep(pattern: string): string {
   try {
-    return execSync(`pgrep -f "${pattern}"`, { encoding: "utf8" }).trim();
+    return execSync(`pgrep -f "${selfSafe(pattern)}"`, { encoding: "utf8" }).trim();
   } catch {
     return "";
   }
 }
 
+const MARKERS = [
+  "sleep 31.7",
+  "sleep 43.21",
+  "sleep 37.3",
+  "htcode-cap-probe",
+  "htcode-pgrp-probe",
+];
+
 describe("bash", () => {
   const savedKey = process.env.ANTHROPIC_API_KEY;
+  const savedBase = process.env.ANTHROPIC_BASE_URL;
   afterEach(() => {
     if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = savedKey;
-    try {
-      execSync('pkill -9 -f "sleep 31.7"; pkill -9 -f "sleep 43.21"; pkill -9 -f htcode-cap-probe');
-    } catch {
-      // nothing to kill
+    if (savedBase === undefined) delete process.env.ANTHROPIC_BASE_URL;
+    else process.env.ANTHROPIC_BASE_URL = savedBase;
+    for (const marker of MARKERS) {
+      try {
+        execSync(`pkill -9 -f "${selfSafe(marker)}"`, { stdio: "ignore" });
+      } catch {
+        // nothing to kill
+      }
     }
   });
 
@@ -46,12 +64,65 @@ describe("bash", () => {
     expect(r.content).toContain("[]");
   });
 
+  it("does not pass any other ANTHROPIC_* variable to the child", async () => {
+    process.env.ANTHROPIC_BASE_URL = "http://fake.invalid";
+    const r = await bashTool.execute(
+      { command: "echo [$ANTHROPIC_BASE_URL]; env | grep -c ^ANTHROPIC_ || true" },
+      makeCtx(makeTmp()),
+    );
+    expect(r.content).toContain("[]");
+    expect(r.content).not.toContain("fake.invalid");
+    expect(r.content).toContain("0\n");
+  });
+
   it("times out and kills the command", async () => {
     const t = Date.now();
-    const r = await bashTool.execute({ command: "sleep 5", timeout_ms: 200 }, makeCtx(makeTmp()));
+    const r = await bashTool.execute(
+      { command: "sleep 37.3", timeout_ms: 200 },
+      makeCtx(makeTmp()),
+    );
     expect(r.isError).toBe(true);
     expect(r.content).toContain("timed out");
     expect(Date.now() - t).toBeLessThan(2000);
+    await new Promise((res) => setTimeout(res, 200));
+    expect(pgrep("sleep 37.3")).toBe("");
+  });
+
+  it("does not report a timeout when the command exited before it", async () => {
+    // perl leaves the process group, so it keeps the pipes open after bash has exited.
+    const r = await bashTool.execute(
+      {
+        command: "perl -e 'setpgrp(0,0); sleep 2' htcode-pgrp-probe & sleep 0.1; exit 0",
+        timeout_ms: 300,
+      },
+      makeCtx(makeTmp()),
+    );
+    expect(r.content).not.toContain("timed out");
+    expect(r.content).toContain("exit code: 0");
+    expect(r.isError).toBe(false);
+  });
+
+  it("reports the signal when the command has no exit code", async () => {
+    const r = await bashTool.execute({ command: "kill -9 $$" }, makeCtx(makeTmp()));
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain("exit code: none (SIGKILL)");
+  });
+
+  it("rejects a non-integer timeout_ms", async () => {
+    const cwd = makeTmp();
+    const r = await bashTool.execute({ command: "touch ran", timeout_ms: 1.5 }, makeCtx(cwd));
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain("timeout_ms");
+    expect(existsSync(join(cwd, "ran"))).toBe(false);
+  });
+
+  it("reports a spawn failure for a cwd that does not exist", async () => {
+    const r = await bashTool.execute(
+      { command: "echo hi" },
+      makeCtx(join(makeTmp(), "does-not-exist")),
+    );
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain("Failed to start bash");
   });
 
   it("returns promptly and kills background children", async () => {
@@ -79,6 +150,22 @@ describe("bash", () => {
     expect(readFileSync(join(cwd, ".htcode", ".gitignore"), "utf8")).toBe("*\n");
   });
 
+  it("keeps head and tail when the full output cannot be written", async () => {
+    const cwd = makeTmp();
+    writeFileSync(join(cwd, ".htcode"), "a file where the spill directory should be");
+    const r = await bashTool.execute(
+      { command: "printf 'START'; head -c 40000 /dev/zero | tr '\\0' a; printf 'END'" },
+      makeCtx(cwd),
+    );
+    expect(r.isError).toBe(false);
+    expect(r.content.startsWith("START")).toBe(true);
+    expect(r.content).toMatch(
+      /\[\.\.\. 20008 characters omitted; could not write full output: .+\]/,
+    );
+    expect(r.content).toContain("aaaEND\nexit code: 0");
+    expect(r.content.length).toBeLessThan(21000);
+  });
+
   it("rejects a timeout above 600000 ms", async () => {
     const cwd = makeTmp();
     const r = await bashTool.execute({ command: "touch ran", timeout_ms: 600001 }, makeCtx(cwd));
@@ -95,7 +182,7 @@ describe("bash", () => {
     expect(r.content).toContain("Output limit of 10000000 characters reached; command killed.");
     expect(r.content).toContain(".htcode/tool-output/");
     await new Promise((res) => setTimeout(res, 200));
-    expect(() => execSync("pgrep -f htcode-cap-probe", { stdio: "pipe" })).toThrow();
+    expect(pgrep("htcode-cap-probe")).toBe("");
   });
 
   it("keeps a multibyte character that is split across two chunks", async () => {
