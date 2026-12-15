@@ -12,4 +12,5 @@ export type {
   RunAgentOptions,
   StopReason,
 } from "./agent/loop.js";
+export { closeDanglingToolUses, findUnpairedToolUses } from "./agent/tool-pairing.js";
 export { buildSystemPrompt } from "./agent/system-prompt.js";

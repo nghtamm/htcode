@@ -1,5 +1,6 @@
 import {
   costUsd,
+  hasPricing,
   type MessageParam,
   type MessagesRequest,
   type MessagesResponse,
@@ -10,6 +11,7 @@ import {
 import { createToolRegistry } from "../tools/registry.js";
 import type { Tool, ToolContext, ToolOutcome } from "../tools/types.js";
 import { buildSystemPrompt } from "./system-prompt.js";
+import { closeDanglingToolUses } from "./tool-pairing.js";
 
 export type CreateMessageFn = (req: MessagesRequest) => Promise<MessagesResponse>;
 
@@ -26,7 +28,7 @@ export type AgentEvent =
       totalCostUsd: number | null;
     };
 
-export type StopReason = "end_turn" | "max_turns" | "max_tokens" | "refusal" | "other";
+export type StopReason = "end_turn" | "max_turns" | "max_tokens" | "max_cost" | "refusal" | "other";
 
 export interface AgentResult {
   stopReason: StopReason;
@@ -53,6 +55,8 @@ export interface RunAgentOptions {
   maxTokens: number;
   effort: "low" | "medium" | "high" | "xhigh" | "max";
   maxTurns: number;
+  /** Stop before the next request once total cost reaches this. Needs a priced model. */
+  maxCostUsd?: number;
   onEvent?: (e: AgentEvent) => void;
 }
 
@@ -65,6 +69,9 @@ function textOf(content: MessagesResponse["content"]): string {
 }
 
 export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
+  if (opts.maxCostUsd !== undefined && !hasPricing(opts.model)) {
+    throw new Error(`maxCostUsd is set but model "${opts.model}" has no pricing`);
+  }
   const registry = createToolRegistry(opts.tools);
   const ctx: ToolContext = { cwd: opts.cwd, readFiles: new Set() };
   const emit = opts.onEvent ?? (() => {});
@@ -129,12 +136,23 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     }
 
     if (raw === "end_turn" || raw === "stop_sequence") return finish("end_turn", raw);
-    if (raw === "max_tokens") return finish("max_tokens", raw);
-    if (raw === "refusal") return finish("refusal", raw);
-    if (raw !== "tool_use") return finish("other", raw);
+    // Early stops: any tool_use in this response will never run, so answer it.
+    const stopped = (reason: StopReason): AgentResult => {
+      closeDanglingToolUses(messages, `response stopped (${raw})`);
+      return finish(reason, raw);
+    };
+    if (raw === "max_tokens") return stopped("max_tokens");
+    if (raw === "refusal") return stopped("refusal");
+    if (raw !== "tool_use") return stopped("other");
 
     const uses = response.content.filter(isToolUse);
     if (uses.length === 0) return finish("other", raw);
+
+    // The loop would continue here; stop first if the cost cap is reached.
+    if (opts.maxCostUsd !== undefined && totalCostUsd !== null && totalCostUsd >= opts.maxCostUsd) {
+      closeDanglingToolUses(messages, "cost limit reached");
+      return finish("max_cost", raw);
+    }
 
     const results: ToolResultBlock[] = [];
     for (const use of uses) {

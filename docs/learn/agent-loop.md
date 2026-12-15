@@ -17,6 +17,12 @@ Giới hạn lượt (`maxTurns`) chặn vòng lặp vô hạn và tốn tiền.
 - `packages/core/src/agent/loop.ts:57-127`: `runAgent` (vòng lặp `while` ở `:77`, chạy tool và gói `tool_result` ở `:109-122`, chạm giới hạn lượt ở `:125-126`).
 - `packages/core/src/agent/system-prompt.ts:1`: `buildSystemPrompt`.
 
+### Giới hạn chi phí và đóng `tool_use` mồ côi
+
+Ngoài `maxTurns`, `runAgent` có `maxCostUsd`: sau mỗi phản hồi, nếu tổng chi phí đã chạm trần mà vòng lặp còn định chạy tool và gửi request tiếp, nó dừng với `max_cost` (`loop.ts:152-155`). Nếu phản hồi vượt trần đã là `end_turn` (không còn tool để chạy) thì vẫn trả `end_turn` như thường. Model không có bảng giá thì ném lỗi ngay từ đầu, trước request đầu tiên (`loop.ts:72-74`).
+
+Khi dừng sớm (`max_tokens`, `refusal`, `other`, `max_cost`) mà phản hồi cuối có `tool_use`, lịch sử sẽ có `tool_use` mồ côi. Thay vì chạy tool, `closeDanglingToolUses` (`tool-pairing.ts:29`) thêm MỘT message `user` mới chứa `tool_result` với `is_error: true` và nội dung `Not executed: <lý do>`. Quy tắc: không bao giờ sửa hay xóa message cũ (làm vậy phá thinking đã giữ nguyên và prompt cache), chỉ nối thêm message mới. `findUnpairedToolUses` (`tool-pairing.ts:10`) liệt kê id `tool_use` chưa có kết quả, dùng để kiểm tra trong test.
+
 ## Tài liệu gốc
 
 - https://code.claude.com/docs/en/agent-sdk/agent-loop

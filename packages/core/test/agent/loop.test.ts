@@ -1,6 +1,7 @@
 import type { MessageParam, MessagesRequest, MessagesResponse } from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
 import { runAgent, type AgentEvent } from "../../src/agent/loop.js";
+import { findUnpairedToolUses } from "../../src/agent/tool-pairing.js";
 import { fakeMessage } from "./helpers.js";
 import { defaultTools } from "../../src/tools/registry.js";
 import type { Tool } from "../../src/tools/types.js";
@@ -246,5 +247,56 @@ describe("runAgent", () => {
     const { createMessage } = twoTurns();
     const r = await run(createMessage, { model: "test-model" }).p;
     expect(r.totalCostUsd).toBeNull();
+  });
+
+  it("closes dangling tool_use on max_tokens and runs no tool", async () => {
+    const execute = vi.fn(async () => ({ content: "edited", isError: false }));
+    const edit: Tool = {
+      definition: { name: "edit_file", description: "d", input_schema: { type: "object" } },
+      execute,
+    };
+    const { createMessage } = script([resp([toolUse("t1", "edit_file")], "max_tokens")]);
+    const r = await run(createMessage, { tools: [edit] }).p;
+    expect(r.stopReason).toBe("max_tokens");
+    expect(findUnpairedToolUses(r.messages)).toEqual([]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("stops with max_cost before the next request once the cap is reached", async () => {
+    const execute = vi.fn(async () => ({ content: "ok", isError: false }));
+    const t: Tool = {
+      definition: { name: "t", description: "d", input_schema: { type: "object" } },
+      execute,
+    };
+    const turn = (id: string) =>
+      resp([toolUse(id, "t")], "tool_use", { input_tokens: 0, output_tokens: 200_000 });
+    const { createMessage, requests } = script([turn("t1"), turn("t2"), turn("t3")]);
+    const r = await run(createMessage, {
+      tools: [t],
+      model: "claude-haiku-5-5",
+      maxCostUsd: 0.15,
+    }).p;
+    expect(requests).toHaveLength(2);
+    expect(r.stopReason).toBe("max_cost");
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(findUnpairedToolUses(r.messages)).toEqual([]);
+    assertPaired(r.messages);
+  });
+
+  it("returns end_turn when the response crossing the cap has nothing to run", async () => {
+    const { createMessage } = script([
+      resp([{ type: "text", text: "done" }], "end_turn", {
+        input_tokens: 0,
+        output_tokens: 200_000,
+      }),
+    ]);
+    const r = await run(createMessage, { model: "claude-haiku-5-5", maxCostUsd: 0.05 }).p;
+    expect(r.stopReason).toBe("end_turn");
+  });
+
+  it("throws before any request when maxCostUsd is set and the model has no price", async () => {
+    const { createMessage } = script([]);
+    await expect(run(createMessage, { maxCostUsd: 1 }).p).rejects.toThrow(/no pricing/);
+    expect(createMessage).not.toHaveBeenCalled();
   });
 });
