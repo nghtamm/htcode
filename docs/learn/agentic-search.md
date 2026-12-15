@@ -14,8 +14,8 @@ An toàn: một symlink trong repo có thể trỏ ra ngoài thư mục dự án
 
 ## Trong code của mình
 
-- `packages/core/src/tools/glob.ts`: `globTool` (`readOnly: true`), `listCandidates` (dùng chung với grep).
-- `packages/core/src/tools/grep.ts`: `grepTool` (`readOnly: true`).
+- `packages/core/src/tools/glob.ts`: `listCandidates` (dòng 22, dùng chung với grep), `globTool` (53, `readOnly: true`).
+- `packages/core/src/tools/grep.ts`: `candidates` (dòng 25, `path` là file thì chỉ tìm file đó), `grepTool` (39, `readOnly: true`).
 
 ## Tài liệu gốc
 
