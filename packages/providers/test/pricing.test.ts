@@ -14,7 +14,7 @@ function u(p: Partial<Usage> = {}): Usage {
     service_tier: null,
     speed: null,
     ...p,
-  } as unknown as Usage;
+  };
 }
 
 describe("costUsd", () => {
@@ -26,6 +26,13 @@ describe("costUsd", () => {
     expect(costUsd("claude-haiku-5-5", u({ cache_creation_input_tokens: 50_000 }))).toBeCloseTo(
       0.00625,
     );
+  });
+  it("keeps the base haiku rate at exactly 100K prompt tokens", () => {
+    // long-context would give 0.05 and 0.025 + 0.0025
+    expect(costUsd("claude-haiku-5-5", u({ input_tokens: 100_000 }))).toBeCloseTo(0.01);
+    expect(
+      costUsd("claude-haiku-5-5", u({ input_tokens: 50_000, cache_read_input_tokens: 50_000 })),
+    ).toBeCloseTo(0.0055);
   });
   it("uses the long-context haiku rate when the prompt exceeds 100K tokens", () => {
     // input 60_000 + cache_read 50_000 => prompt 110_000 > 100_000:

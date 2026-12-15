@@ -1,11 +1,20 @@
-import type { MessagesResponse, Usage } from "@htcode/providers";
+import type { MessagesResponse, ToolUseBlock, Usage } from "@htcode/providers";
 
-type Content = Array<{ type: string; [k: string]: unknown }>;
+type Content = MessagesResponse["content"];
+type TextBlock = Extract<Content[number], { type: "text" }>;
+
+export function text(t: string): TextBlock {
+  return { type: "text", text: t, citations: null };
+}
+
+export function toolUse(id: string, name: string, input: unknown = {}): ToolUseBlock {
+  return { type: "tool_use", id, name, input, caller: { type: "direct" } };
+}
 
 /** Builds a complete SDK Message; `content` is kept exactly as given. */
 export function fakeMessage(
   content: Content,
-  stop_reason: string | null,
+  stop_reason: MessagesResponse["stop_reason"],
   usage: Partial<Usage> = {},
 ): MessagesResponse {
   return {
@@ -32,5 +41,5 @@ export function fakeMessage(
       speed: null,
       ...usage,
     },
-  } as unknown as MessagesResponse;
+  };
 }

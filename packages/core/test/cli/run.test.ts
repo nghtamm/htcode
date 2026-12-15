@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { runAgent } from "../../src/agent/loop.js";
 import { parseArgs } from "../../src/cli/args.js";
 import { agentOptions, exitCodeFor } from "../../src/cli/run.js";
-import { fakeMessage } from "../agent/helpers.js";
+import { fakeMessage, toolUse } from "../agent/helpers.js";
 
 describe("exitCodeFor", () => {
   it("is 0 only on end_turn", () => {
@@ -39,7 +39,7 @@ describe("agentOptions", () => {
     const createMessage = async (req: MessagesRequest) => {
       requests.push(req);
       const id = `t${requests.length}`;
-      return fakeMessage([{ type: "tool_use", id, name: "list_files", input: {} }], "tool_use", {
+      return fakeMessage([toolUse(id, "list_files")], "tool_use", {
         input_tokens: 0,
         output_tokens: 200_000,
       });

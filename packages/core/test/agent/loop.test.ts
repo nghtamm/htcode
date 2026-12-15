@@ -1,10 +1,23 @@
-import type { MessageParam, MessagesRequest, MessagesResponse } from "@htcode/providers";
+import type {
+  MessageParam,
+  MessagesRequest,
+  MessagesResponse,
+  ToolResultBlock,
+} from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
+import { buildSystemPrompt } from "../../src/agent/system-prompt.js";
 import { runAgent, type AgentEvent } from "../../src/agent/loop.js";
 import { findUnpairedToolUses } from "../../src/agent/tool-pairing.js";
-import { fakeMessage } from "./helpers.js";
 import { defaultTools } from "../../src/tools/registry.js";
 import type { Tool } from "../../src/tools/types.js";
+import { fakeMessage, text, toolUse } from "./helpers.js";
+
+// Every call returns a different prompt, so a loop that rebuilt it per turn would be caught.
+vi.mock("../../src/agent/system-prompt.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/agent/system-prompt.js")>();
+  let calls = 0;
+  return { buildSystemPrompt: (cwd: string) => `${real.buildSystemPrompt(cwd)}\n#${++calls}` };
+});
 
 const resp = fakeMessage;
 
@@ -40,28 +53,32 @@ function run(
   return { p, events };
 }
 
-function toolUse(id: string, name: string, input: unknown = {}) {
-  return { type: "tool_use", id, name, input };
+/** Events of one type, narrowed. */
+function ofType<T extends AgentEvent["type"]>(
+  events: AgentEvent[],
+  type: T,
+): Extract<AgentEvent, { type: T }>[] {
+  return events.filter((e): e is Extract<AgentEvent, { type: T }> => e.type === type);
+}
+
+/** The tool_result blocks of a message (none for string content). */
+function resultsOf(m: MessageParam | undefined): ToolResultBlock[] {
+  if (!m || typeof m.content === "string") return [];
+  return m.content.flatMap((b) => (b.type === "tool_result" ? [b] : []));
 }
 
 function assertPaired(messages: MessageParam[]) {
-  const results = new Set<string>();
-  for (const m of messages) {
-    if (m.role === "user" && Array.isArray(m.content)) {
-      for (const b of m.content) if (b.type === "tool_result") results.add(b.tool_use_id as string);
-    }
-  }
+  const results = new Set(messages.flatMap((m) => resultsOf(m).map((b) => b.tool_use_id)));
   for (const m of messages) {
     if (m.role === "assistant" && Array.isArray(m.content)) {
-      for (const b of m.content)
-        if (b.type === "tool_use") expect(results.has(b.id as string)).toBe(true);
+      for (const b of m.content) if (b.type === "tool_use") expect(results.has(b.id)).toBe(true);
     }
   }
 }
 
 describe("runAgent", () => {
   it("finishes in one turn on end_turn with text only", async () => {
-    const { createMessage } = script([resp([{ type: "text", text: "done" }], "end_turn")]);
+    const { createMessage } = script([resp([text("done")], "end_turn")]);
     const { p, events } = run(createMessage);
     const r = await p;
     expect(r.stopReason).toBe("end_turn");
@@ -71,15 +88,15 @@ describe("runAgent", () => {
   });
 
   it("preserves assistant content and batches tool_results in one user message", async () => {
-    const content = [
+    const content: MessagesResponse["content"] = [
       { type: "thinking", thinking: "hmm", signature: "sig123" },
-      { type: "text", text: "looking" },
+      text("looking"),
       toolUse("t1", "read_file", { path: "package.json" }),
       toolUse("t2", "list_files", { path: "." }),
     ];
     const { createMessage, requests } = script([
       resp(content, "tool_use"),
-      resp([{ type: "text", text: "ok" }], "end_turn"),
+      resp([text("ok")], "end_turn"),
     ]);
     const { p } = run(createMessage);
     const r = await p;
@@ -89,8 +106,7 @@ describe("runAgent", () => {
     expect(second[1]).toEqual({ role: "assistant", content });
     const user = second[2]!;
     expect(user.role).toBe("user");
-    const blocks = user.content as Array<{ type: string; tool_use_id: string }>;
-    expect(blocks.map((b) => [b.type, b.tool_use_id])).toEqual([
+    expect(resultsOf(user).map((b) => [b.type, b.tool_use_id])).toEqual([
       ["tool_result", "t1"],
       ["tool_result", "t2"],
     ]);
@@ -99,7 +115,7 @@ describe("runAgent", () => {
   it("sends model, max_tokens, effort, system, 6 tools and no sampling params", async () => {
     const { createMessage, requests } = script([
       resp([toolUse("t1", "list_files")], "tool_use"),
-      resp([{ type: "text", text: "ok" }], "end_turn"),
+      resp([text("ok")], "end_turn"),
     ]);
     await run(createMessage).p;
     expect(requests).toHaveLength(2);
@@ -118,12 +134,11 @@ describe("runAgent", () => {
   it("returns is_error for an unknown tool and keeps going", async () => {
     const { createMessage, requests } = script([
       resp([toolUse("t1", "nope")], "tool_use"),
-      resp([{ type: "text", text: "ok" }], "end_turn"),
+      resp([text("ok")], "end_turn"),
     ]);
     const r = await run(createMessage).p;
     expect(r.stopReason).toBe("end_turn");
-    const user = requests[1]!.messages[2]!;
-    const b = (user.content as unknown as Array<Record<string, unknown>>)[0]!;
+    const b = resultsOf(requests[1]!.messages[2])[0]!;
     expect(b.is_error).toBe(true);
     expect(b.content).toContain("Unknown tool");
   });
@@ -131,14 +146,12 @@ describe("runAgent", () => {
   it("names the tool in tool_call and tool_result events", async () => {
     const { createMessage } = script([
       resp([toolUse("t1", "nope")], "tool_use"),
-      resp([{ type: "text", text: "ok" }], "end_turn"),
+      resp([text("ok")], "end_turn"),
     ]);
     const { p, events } = run(createMessage);
     await p;
-    const tools = events.filter((e) => e.type === "tool_call" || e.type === "tool_result");
-    expect(
-      tools.map((e) => [e.type, (e as { id: string }).id, (e as { name: string }).name]),
-    ).toEqual([
+    const tools = [...ofType(events, "tool_call"), ...ofType(events, "tool_result")];
+    expect(tools.map((e) => [e.type, e.id, e.name])).toEqual([
       ["tool_call", "t1", "nope"],
       ["tool_result", "t1", "nope"],
     ]);
@@ -154,11 +167,11 @@ describe("runAgent", () => {
     };
     const { createMessage, requests } = script([
       resp([toolUse("t1", "boom")], "tool_use"),
-      resp([{ type: "text", text: "ok" }], "end_turn"),
+      resp([text("ok")], "end_turn"),
     ]);
     const r = await run(createMessage, { tools: [boom] }).p;
     expect(r.stopReason).toBe("end_turn");
-    const b = (requests[1]!.messages[2]!.content as unknown as Array<Record<string, unknown>>)[0]!;
+    const b = resultsOf(requests[1]!.messages[2])[0]!;
     expect(b.is_error).toBe(true);
     expect(b.content).toContain("kaput");
   });
@@ -177,14 +190,14 @@ describe("runAgent", () => {
   });
 
   it("stops on refusal", async () => {
-    const { createMessage } = script([resp([{ type: "text", text: "no" }], "refusal")]);
+    const { createMessage } = script([resp([text("no")], "refusal")]);
     const r = await run(createMessage).p;
     expect(r.stopReason).toBe("refusal");
     expect(r.rawStopReason).toBe("refusal");
   });
 
   it("maps unknown stop reasons to other and keeps the raw value", async () => {
-    const { createMessage } = script([resp([{ type: "text", text: "x" }], "pause_turn")]);
+    const { createMessage } = script([resp([text("x")], "pause_turn")]);
     const r = await run(createMessage).p;
     expect(r.stopReason).toBe("other");
     expect(r.rawStopReason).toBe("pause_turn");
@@ -207,7 +220,7 @@ describe("runAgent", () => {
   it("sums usage and emits one turn_usage per turn", async () => {
     const { createMessage } = script([
       resp([toolUse("a", "list_files")], "tool_use"),
-      resp([{ type: "text", text: "ok" }], "end_turn"),
+      resp([text("ok")], "end_turn"),
     ]);
     const { p, events } = run(createMessage);
     const r = await p;
@@ -223,7 +236,7 @@ describe("runAgent", () => {
   const twoTurns = (usage?: Parameters<typeof resp>[2]) =>
     script([
       resp([toolUse("a", "list_files")], "tool_use", usage),
-      resp([{ type: "text", text: "ok" }], "end_turn", usage),
+      resp([text("ok")], "end_turn", usage),
     ]);
 
   it("sends top-level cache_control ephemeral on every request", async () => {
@@ -233,22 +246,59 @@ describe("runAgent", () => {
     for (const r of requests) expect(r.cache_control).toEqual({ type: "ephemeral" });
   });
 
-  it("keeps system and tools byte-identical across turns", async () => {
+  it("builds system once and sends the same tools array every turn", async () => {
+    // a call here proves the mock gives a new prompt per call
+    expect(buildSystemPrompt("x")).not.toBe(buildSystemPrompt("x"));
+    const sent: MessagesRequest[] = []; // not cloned: identity is checked
     const { createMessage, requests } = twoTurns();
-    await run(createMessage).p;
-    expect(JSON.stringify(requests[0]!.system)).toBe(JSON.stringify(requests[1]!.system));
-    expect(JSON.stringify(requests[0]!.tools)).toBe(JSON.stringify(requests[1]!.tools));
+    await run(async (req) => {
+      sent.push(req);
+      return createMessage(req);
+    }).p;
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.system).toBe(sent[0]!.system);
+    expect(sent[1]!.tools).toBe(sent[0]!.tools);
+    expect(JSON.stringify(requests[1]!.tools)).toBe(JSON.stringify(requests[0]!.tools));
   });
+
+  for (const reason of ["refusal", "pause_turn"] as const) {
+    it(`closes two dangling tool_use blocks on ${reason} and leaves the assistant message as is`, async () => {
+      const execute = vi.fn(async () => ({ content: "x", isError: false }));
+      const t: Tool = {
+        readOnly: true,
+        definition: { name: "t", description: "d", input_schema: { type: "object" } },
+        execute,
+      };
+      const content = [text("partial"), toolUse("a", "t"), toolUse("b", "t", { q: 1 })];
+      const before = structuredClone(content);
+      const { createMessage } = script([resp(content, reason)]);
+      const r = await run(createMessage, { tools: [t] }).p;
+      expect(r.stopReason).toBe(reason === "refusal" ? "refusal" : "other");
+      expect(execute).not.toHaveBeenCalled();
+      expect(r.messages).toHaveLength(3);
+      expect(r.messages[1]).toEqual({ role: "assistant", content: before });
+      expect(r.messages[2]).toEqual({
+        role: "user",
+        content: ["a", "b"].map((id) => ({
+          type: "tool_result",
+          tool_use_id: id,
+          is_error: true,
+          content: `Not executed: response stopped (${reason})`,
+        })),
+      });
+      expect(findUnpairedToolUses(r.messages)).toEqual([]);
+    });
+  }
 
   it("emits per-turn cost and running total with the model name", async () => {
     const { createMessage } = twoTurns({ input_tokens: 50_000, output_tokens: 0 });
     const { p, events } = run(createMessage, { model: "claude-haiku-5-5" });
     const r = await p;
-    const usage = events.filter((e) => e.type === "turn_usage");
+    const usage = ofType(events, "turn_usage");
     // The response's own model is reported next to the requested one.
     expect(usage[0]).toMatchObject({ model: "m", requestedModel: "claude-haiku-5-5" });
-    expect((usage[0] as { costUsd: number }).costUsd).toBeCloseTo(0.005);
-    expect((usage[1] as { totalCostUsd: number }).totalCostUsd).toBeCloseTo(0.01);
+    expect(usage[0]!.costUsd).toBeCloseTo(0.005);
+    expect(usage[1]!.totalCostUsd).toBeCloseTo(0.01);
     expect(r.totalCostUsd).toBeCloseTo(0.01);
   });
 
@@ -306,7 +356,7 @@ describe("runAgent", () => {
 
   it("returns end_turn when the response crossing the cap has nothing to run", async () => {
     const { createMessage } = script([
-      resp([{ type: "text", text: "done" }], "end_turn", {
+      resp([text("done")], "end_turn", {
         input_tokens: 0,
         output_tokens: 200_000,
       }),
@@ -342,11 +392,11 @@ describe("parallel read-only tools", () => {
         log.push(`${name}:end`);
         return out(name);
       },
-    } as Tool;
+    };
   }
   const twoCalls = (a: string, b: string, c?: string) =>
     resp([toolUse("1", a), toolUse("2", b), ...(c ? [toolUse("3", c)] : [])], "tool_use");
-  const done = resp([{ type: "text", text: "ok" }], "end_turn");
+  const done = resp([text("ok")], "end_turn");
 
   it("runs consecutive read-only tools concurrently", async () => {
     let started = 0;
@@ -381,18 +431,55 @@ describe("parallel read-only tools", () => {
     const { createMessage } = script([twoCalls("r1", "r2"), done]);
     const { p, events } = run(createMessage, { tools });
     const r = await p;
-    const results = (r.messages[2]!.content as Array<{ tool_use_id: string; content: string }>).map(
-      (b) => [b.tool_use_id, b.content],
-    );
-    expect(results).toEqual([
+    expect(resultsOf(r.messages[2]).map((b) => [b.tool_use_id, b.content])).toEqual([
       ["1", "r1"],
       ["2", "r2"],
     ]);
-    const order = events
-      .filter((e) => e.type === "tool_result")
-      .map((e) => (e as { id: string }).id);
+    const order = ofType(events, "tool_result").map((e) => e.id);
     expect(order).toEqual(["2", "1"]);
   });
+
+  it("pairs both results when one read tool throws in a batch", async () => {
+    const boom: Tool = {
+      readOnly: true,
+      definition: { name: "r1", description: "r1", input_schema: { type: "object" } },
+      execute: async () => {
+        throw new Error("kaput");
+      },
+    };
+    const { createMessage } = script([twoCalls("r1", "r2"), done]);
+    const r = await run(createMessage, { tools: [boom, mk("r2", true)] }).p;
+    expect(r.stopReason).toBe("end_turn");
+    assertPaired(r.messages);
+    expect(
+      resultsOf(r.messages[2]).map((b) => [b.tool_use_id, b.content, b.is_error ?? false]),
+    ).toEqual([
+      ["1", "Tool r1 failed: kaput", true],
+      ["2", "r2", false],
+    ]);
+  });
+
+  it("answers an unknown tool inside a read batch without splitting the batch", async () => {
+    let started = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((r) => (release = r));
+    const wait = async () => {
+      started++;
+      if (started === 2) release();
+      await barrier; // r1 waits for r2: only resolves if both run in the same batch
+    };
+    const tools = [mk("r1", true, wait), mk("r2", true, wait)];
+    const { createMessage } = script([twoCalls("r1", "nope", "r2"), done]);
+    const r = await run(createMessage, { tools }).p;
+    expect(r.stopReason).toBe("end_turn");
+    expect(
+      resultsOf(r.messages[2]).map((b) => [b.tool_use_id, b.content, b.is_error ?? false]),
+    ).toEqual([
+      ["1", "r1", false],
+      ["2", "Unknown tool: nope", true],
+      ["3", "r2", false],
+    ]);
+  }, 1000);
 
   it("still pairs every tool_use when an event listener throws inside a batch", async () => {
     const tools = [mk("r1", true), mk("r2", true)];
@@ -412,10 +499,7 @@ describe("parallel read-only tools", () => {
     });
     expect(r.stopReason).toBe("end_turn");
     assertPaired(r.messages);
-    const results = (r.messages[2]!.content as Array<{ tool_use_id: string; content: string }>).map(
-      (b) => [b.tool_use_id, b.content],
-    );
-    expect(results).toEqual([
+    expect(resultsOf(r.messages[2]).map((b) => [b.tool_use_id, b.content])).toEqual([
       ["1", "r1"],
       ["2", "r2"],
     ]);
