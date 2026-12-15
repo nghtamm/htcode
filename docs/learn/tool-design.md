@@ -16,8 +16,8 @@ Lỗi của tool trả về qua `isError` kèm thông báo hướng dẫn cách 
 ## Trong code của mình
 
 - `packages/core/src/tools/types.ts:3-19`: `ToolContext`, `ToolOutcome`, `Tool`.
-- `packages/core/src/tools/paths.ts:8-18`: `resolveInsideCwd`.
-- `packages/core/src/tools/read-file.ts:8`, `list-files.ts:7`, `edit-file.ts:16`, `glob.ts:48`, `grep.ts:21`, `bash.ts:52` (sáu tool); `registry.ts:10-23` (`createToolRegistry`, `defaultTools`).
+- `packages/core/src/tools/paths.ts:15-23`: `resolveInsideCwd` (dùng `relativeInside` ở dòng 5, glob cũng dùng hàm này).
+- `packages/core/src/tools/read-file.ts:8`, `list-files.ts:7`, `edit-file.ts:16`, `glob.ts:63`, `grep.ts:62`, `bash.ts:70` (sáu tool); `registry.ts:10-23` (`createToolRegistry`, `defaultTools`).
 
 ## Tài liệu gốc
 

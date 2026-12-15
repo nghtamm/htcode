@@ -15,7 +15,7 @@ Block lạ (type chưa biết) và block `thinking` có `signature` phải giữ
 
 ## Trong code của mình
 
-- `packages/providers/src/anthropic/client.ts:16`: `createAnthropicSender` gọi Messages API qua `@anthropic-ai/sdk`; `types.ts` chỉ là alias của kiểu trong SDK.
+- `packages/providers/src/anthropic/client.ts:15`: `createAnthropicSender` gọi Messages API qua `@anthropic-ai/sdk`; `types.ts` chỉ là alias của kiểu trong SDK.
 - So với `fetch` thuần, SDK có sẵn retry, lỗi có kiểu (`APIError` kèm `status`) và đầy đủ kiểu cho request/response.
 
 ## Tài liệu gốc

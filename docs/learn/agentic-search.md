@@ -14,8 +14,9 @@ An toàn: một symlink trong repo có thể trỏ ra ngoài thư mục dự án
 
 ## Trong code của mình
 
-- `packages/core/src/tools/glob.ts`: `listCandidates` (dòng 22, dùng chung với grep), `globTool` (53, `readOnly: true`).
-- `packages/core/src/tools/grep.ts`: `candidates` (dòng 25, `path` là file thì chỉ tìm file đó), `grepTool` (39, `readOnly: true`).
+- `packages/core/src/tools/glob.ts`: `listCandidates` (dòng 22, dùng chung với grep), `globTool` (63, `readOnly: true`).
+- `packages/core/src/tools/grep.ts`: `runInWorker` (dòng 17, quá 10 giây thì dừng worker), `candidates` (41, `path` là file thì chỉ tìm file đó), `grepTool` (62, `readOnly: true`).
+- `packages/core/src/tools/grep-worker.ts`: phần so khớp regex chạy trong worker thread, để regex chạy mãi (như `(a+)+$`) không treo cả agent.
 
 ## Tài liệu gốc
 

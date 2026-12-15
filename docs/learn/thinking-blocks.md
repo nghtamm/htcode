@@ -13,7 +13,7 @@ Không gửi `temperature`/`top_p`/`top_k` cùng thinking; mình không gửi c�
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts:130`: đẩy `response.content` vào lịch sử không đổi; `:108` truyền `output_config.effort`.
+- `packages/core/src/agent/loop.ts:137`: đẩy `response.content` vào lịch sử không đổi; `:114` truyền `output_config.effort`.
 
 ## Tài liệu gốc
 
