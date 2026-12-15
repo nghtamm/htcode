@@ -1,5 +1,8 @@
 import type { ToolDefinition } from "@htcode/providers";
+import { bashTool } from "./bash.js";
 import { editFileTool } from "./edit-file.js";
+import { globTool } from "./glob.js";
+import { grepTool } from "./grep.js";
 import { listFilesTool } from "./list-files.js";
 import { readFileTool } from "./read-file.js";
 import type { Tool } from "./types.js";
@@ -16,5 +19,5 @@ export function createToolRegistry(tools: Tool[]): {
 }
 
 export function defaultTools(): Tool[] {
-  return [readFileTool, listFilesTool, editFileTool];
+  return [readFileTool, listFilesTool, globTool, grepTool, editFileTool, bashTool];
 }

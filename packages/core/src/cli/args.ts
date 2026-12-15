@@ -6,6 +6,7 @@ export interface CliOptions {
   model: string;
   effort: Effort;
   maxTurns: number;
+  maxCostUsd: number;
   debug: boolean;
 }
 
@@ -16,6 +17,7 @@ export function parseArgs(argv: string[]): CliOptions | { error: string } {
   let model = "claude-haiku-5-5";
   let effort: Effort = "low";
   let maxTurns = 25;
+  let maxCostUsd = 0.2;
   let debug = false;
   const rest: string[] = [];
 
@@ -27,7 +29,8 @@ export function parseArgs(argv: string[]): CliOptions | { error: string } {
       arg === "--cwd" ||
       arg === "--model" ||
       arg === "--effort" ||
-      arg === "--max-turns"
+      arg === "--max-turns" ||
+      arg === "--max-cost"
     ) {
       const value = argv[++i];
       if (value === undefined) return { error: `Missing value for ${arg}` };
@@ -38,6 +41,12 @@ export function parseArgs(argv: string[]): CliOptions | { error: string } {
           return { error: `Invalid --effort "${value}" (use ${EFFORTS.join(", ")})` };
         }
         effort = value as Effort;
+      } else if (arg === "--max-cost") {
+        const n = Number(value);
+        if (value.trim() === "" || !Number.isFinite(n) || n <= 0) {
+          return { error: `Invalid --max-cost "${value}" (use a number > 0)` };
+        }
+        maxCostUsd = n;
       } else {
         const n = Number(value);
         if (!Number.isInteger(n) || n < 1) {
@@ -54,8 +63,8 @@ export function parseArgs(argv: string[]): CliOptions | { error: string } {
   if (prompt === "") {
     return {
       error:
-        'Usage: htcode [--cwd <dir>] [--model <id>] [--effort <level>] [--max-turns <n>] [--debug] "<prompt>"',
+        'Usage: htcode [--cwd <dir>] [--model <id>] [--effort <level>] [--max-turns <n>] [--max-cost <usd>] [--debug] "<prompt>"',
     };
   }
-  return { prompt, cwd, model, effort, maxTurns, debug };
+  return { prompt, cwd, model, effort, maxTurns, maxCostUsd, debug };
 }

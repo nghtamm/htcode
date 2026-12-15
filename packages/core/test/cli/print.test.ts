@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { APIError, createAnthropicSender } from "@htcode/providers";
-import { formatError, formatEvent } from "../../src/cli/print.js";
+import { APIError, createAnthropicSender, type Usage } from "@htcode/providers";
+import type { AgentResult } from "../../src/agent/loop.js";
+import { formatError, formatEvent, formatSummary } from "../../src/cli/print.js";
 
 describe("formatError", () => {
   it("formats API errors", () => {
@@ -41,5 +42,85 @@ describe("formatEvent", () => {
     });
     expect(line).not.toContain("\n");
     expect(line.length).toBeLessThan(200);
+  });
+});
+
+describe("turn_usage", () => {
+  const usage = {
+    input_tokens: 10,
+    output_tokens: 20,
+    cache_read_input_tokens: 30,
+    cache_creation_input_tokens: 40,
+  } as Usage;
+
+  it("formats turn_usage with cache fields and cost", () => {
+    expect(
+      formatEvent({
+        type: "turn_usage",
+        turn: 2,
+        model: "claude-haiku-5-5",
+        usage,
+        costUsd: 0.000123,
+        totalCostUsd: 0.000456,
+      }),
+    ).toBe(
+      "[turn 2 claude-haiku-5-5] in=10 cache_read=30 cache_write=40 out=20 $0.000123 (total $0.000456)",
+    );
+  });
+
+  it("formats an unknown cost as $?", () => {
+    expect(
+      formatEvent({
+        type: "turn_usage",
+        turn: 1,
+        model: "m",
+        usage,
+        costUsd: null,
+        totalCostUsd: null,
+      }),
+    ).toBe("[turn 1 m] in=10 cache_read=30 cache_write=40 out=20 $? (total $?)");
+  });
+});
+
+describe("formatSummary", () => {
+  const u = (i: number, r: number, w: number, o = 0) => ({
+    input_tokens: i,
+    output_tokens: o,
+    cache_read_input_tokens: r,
+    cache_creation_input_tokens: w,
+  });
+  const result = (turns: number, totalCostUsd: number | null): AgentResult => ({
+    stopReason: "end_turn",
+    rawStopReason: "end_turn",
+    messages: [],
+    finalText: "",
+    totalUsage: u(1100, 900, 950, 7),
+    totalCostUsd,
+    turns,
+  });
+
+  it("formats the summary with cache hit from turn 2", () => {
+    const out = formatSummary(result(2, 0.001), [u(1000, 0, 900), u(100, 900, 50)]);
+    expect(out).toBe(
+      [
+        "stop: end_turn | turns: 2 | cost: $0.001000",
+        "tokens: in=1100 cache_read=900 cache_write=950 out=7 | cache hit from turn 2: 86%",
+        "unpaired tool_use: 0",
+      ].join("\n"),
+    );
+  });
+
+  it("shows - for one turn and $? for unknown cost", () => {
+    const out = formatSummary(result(1, null), [u(1000, 0, 900)]);
+    expect(out).toContain("cost: $?");
+    expect(out).toContain("cache hit from turn 2: -");
+  });
+
+  it("counts unpaired tool_use blocks", () => {
+    const r = result(1, 0);
+    r.messages = [
+      { role: "assistant", content: [{ type: "tool_use", id: "a", name: "x", input: {} }] },
+    ];
+    expect(formatSummary(r, [u(1, 0, 0)])).toContain("unpaired tool_use: 1");
   });
 });

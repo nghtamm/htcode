@@ -6,7 +6,7 @@ import { runAgent, type CreateMessageFn } from "../agent/loop.js";
 import { defaultTools } from "../tools/registry.js";
 import { parseArgs } from "./args.js";
 import { withDebugLog } from "./debug-log.js";
-import { formatError, formatEvent } from "./print.js";
+import { formatError, formatEvent, formatSummary, type TurnTokens } from "./print.js";
 
 const MAX_TOKENS = 16000;
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -38,6 +38,7 @@ async function main(): Promise<void> {
   let send: CreateMessageFn = createAnthropicSender({ apiKey });
   if (args.debug) send = withDebugLog(send, join(repoRoot, ".htcode", "debug"));
 
+  const perTurn: TurnTokens[] = [];
   const result = await runAgent({
     createMessage: send,
     tools: defaultTools(),
@@ -47,12 +48,22 @@ async function main(): Promise<void> {
     maxTokens: MAX_TOKENS,
     effort: args.effort,
     maxTurns: args.maxTurns,
-    onEvent: (e) => console.log(formatEvent(e)),
+    maxCostUsd: args.maxCostUsd,
+    onEvent: (e) => {
+      if (e.type === "turn_usage") {
+        perTurn.push({
+          input_tokens: e.usage.input_tokens,
+          output_tokens: e.usage.output_tokens,
+          cache_read_input_tokens: e.usage.cache_read_input_tokens ?? 0,
+          cache_creation_input_tokens: e.usage.cache_creation_input_tokens ?? 0,
+        });
+      }
+      console.log(formatEvent(e));
+    },
   });
 
-  console.log(
-    `\nstop: ${result.stopReason} | turns: ${result.turns} | tokens in/out: ${result.totalUsage.input_tokens}/${result.totalUsage.output_tokens}`,
-  );
+  console.log(`\n${formatSummary(result, perTurn)}`);
+  if (result.stopReason !== "end_turn") process.exitCode = 1;
 }
 
 main().catch((e: unknown) => {

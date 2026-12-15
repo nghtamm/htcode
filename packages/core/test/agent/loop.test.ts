@@ -96,7 +96,7 @@ describe("runAgent", () => {
     ]);
   });
 
-  it("sends model, max_tokens, effort, system, 3 tools and no sampling params", async () => {
+  it("sends model, max_tokens, effort, system, 6 tools and no sampling params", async () => {
     const { createMessage, requests } = script([
       resp([toolUse("t1", "list_files")], "tool_use"),
       resp([{ type: "text", text: "ok" }], "end_turn"),
@@ -108,7 +108,7 @@ describe("runAgent", () => {
       expect(req.max_tokens).toBe(1000);
       expect(req.output_config?.effort).toBe("high");
       expect(typeof req.system).toBe("string");
-      expect(req.tools).toHaveLength(3);
+      expect(req.tools).toHaveLength(6);
       expect(req).not.toHaveProperty("temperature");
       expect(req).not.toHaveProperty("top_p");
       expect(req).not.toHaveProperty("top_k");
