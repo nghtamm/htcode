@@ -19,7 +19,7 @@ describe("bash", () => {
     if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = savedKey;
     try {
-      execSync('pkill -9 -f "sleep 31.7"');
+      execSync('pkill -9 -f "sleep 31.7"; pkill -9 -x yes');
     } catch {
       // nothing to kill
     }
@@ -84,5 +84,17 @@ describe("bash", () => {
     const r = await bashTool.execute({ command: "touch ran", timeout_ms: 600001 }, makeCtx(cwd));
     expect(r.isError).toBe(true);
     expect(existsSync(join(cwd, "ran"))).toBe(false);
+  });
+
+  it("caps endless output, kills the command and spills", async () => {
+    const cwd = makeTmp();
+    const t = Date.now();
+    const r = await bashTool.execute({ command: "yes" }, makeCtx(cwd));
+    expect(Date.now() - t).toBeLessThan(20000);
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain("Output limit of 10000000 characters reached; command killed.");
+    expect(r.content).toContain(".htcode/tool-output/");
+    await new Promise((res) => setTimeout(res, 200));
+    expect(() => execSync("pgrep -x yes", { stdio: "pipe" })).toThrow();
   });
 });

@@ -7,6 +7,8 @@ import { asObject, fail, type Tool, type ToolOutcome } from "./types.js";
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 600_000;
 const MAX_OUTPUT_CHARS = 30_000;
+/** Hard cap on captured output; beyond it the command is killed. */
+const MAX_CAPTURE_CHARS = 10_000_000;
 const HEAD_CHARS = 5_000;
 const TAIL_CHARS = 15_000;
 /** How long to wait for the pipes to close after the process group was killed. */
@@ -26,8 +28,8 @@ function killGroup(pid: number | undefined): void {
   if (pid === undefined) return;
   try {
     process.kill(-pid, "SIGKILL");
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+  } catch {
+    // ESRCH (already gone) or anything else (EPERM...): never throw from event callbacks.
   }
 }
 
@@ -83,61 +85,78 @@ export const bashTool: Tool = {
       timeoutMs = t;
     }
 
-    const run = await new Promise<{ text: string; code: number | null; timedOut: boolean }>(
-      (resolve) => {
-        const child = spawn("bash", ["-c", command], {
-          cwd: ctx.cwd,
-          env: buildEnv(),
-          stdio: ["ignore", "pipe", "pipe"],
-          detached: true,
-        });
-        let text = "";
-        let timedOut = false;
-        let code: number | null = null;
-        let done = false;
-        let graceTimer: NodeJS.Timeout | undefined;
-        const append = (b: Buffer) => {
-          text += b.toString("utf8");
-        };
-        const finish = () => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          clearTimeout(graceTimer);
-          resolve({ text, code, timedOut });
-        };
-        const timer = setTimeout(() => {
-          timedOut = true;
+    const run = await new Promise<{
+      text: string;
+      code: number | null;
+      timedOut: boolean;
+      capped: boolean;
+    }>((resolve) => {
+      const child = spawn("bash", ["-c", command], {
+        cwd: ctx.cwd,
+        env: buildEnv(),
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
+      });
+      let text = "";
+      let timedOut = false;
+      let code: number | null = null;
+      let capped = false;
+      let done = false;
+      let graceTimer: NodeJS.Timeout | undefined;
+      const append = (b: Buffer) => {
+        if (capped) return;
+        text += b.toString("utf8");
+        if (text.length >= MAX_CAPTURE_CHARS) {
+          text = text.slice(0, MAX_CAPTURE_CHARS);
+          capped = true;
           killGroup(child.pid);
           graceTimer = setTimeout(finish, CLOSE_GRACE_MS);
-        }, timeoutMs);
+        }
+      };
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clearTimeout(graceTimer);
+        resolve({ text, code, timedOut, capped });
+      };
+      const timer = setTimeout(() => {
+        timedOut = true;
+        killGroup(child.pid);
+        graceTimer = setTimeout(finish, CLOSE_GRACE_MS);
+      }, timeoutMs);
 
-        child.stdout.on("data", append);
-        child.stderr.on("data", append);
-        child.on("error", (e) => {
-          text += `Failed to start bash: ${e.message}\n`;
-          finish();
-        });
-        child.on("exit", (c) => {
-          code = c ?? code;
-          // Kill leftovers (background children) so they cannot hold the pipes open.
-          killGroup(child.pid);
-          graceTimer = setTimeout(finish, CLOSE_GRACE_MS);
-        });
-        child.on("close", (c) => {
-          code = c ?? code;
-          finish();
-        });
-      },
-    );
+      child.stdout.on("data", append);
+      child.stderr.on("data", append);
+      child.on("error", (e) => {
+        text += `Failed to start bash: ${e.message}\n`;
+        finish();
+      });
+      child.on("exit", (c) => {
+        code = c ?? code;
+        // Kill leftovers (background children) so they cannot hold the pipes open.
+        killGroup(child.pid);
+        graceTimer = setTimeout(finish, CLOSE_GRACE_MS);
+      });
+      child.on("close", (c) => {
+        code = c ?? code;
+        finish();
+      });
+    });
 
     let body = await formatOutput(run.text, ctx.cwd);
     if (body !== "" && !body.endsWith("\n")) body += "\n";
     if (run.timedOut) {
       body += `Command timed out after ${timeoutMs} ms.\n`;
     }
+    if (run.capped) {
+      body += `Output limit of ${MAX_CAPTURE_CHARS} characters reached; command killed.\n`;
+    }
     body += `exit code: ${run.code ?? "none"}`;
-    const outcome: ToolOutcome = { content: body, isError: run.timedOut || run.code !== 0 };
+    const outcome: ToolOutcome = {
+      content: body,
+      isError: run.timedOut || run.capped || run.code !== 0,
+    };
     return outcome;
   },
 };
