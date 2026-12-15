@@ -1,5 +1,8 @@
+import { realpathSync } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
-import { listCandidates } from "./glob.js";
+import { relative } from "node:path";
+import { listCandidates, type Candidate } from "./glob.js";
+import { resolveInsideCwd } from "./paths.js";
 import { asObject, fail, ok, type Tool, type ToolOutcome } from "./types.js";
 
 const MAX_MATCHES = 200;
@@ -18,6 +21,21 @@ async function looksBinary(abs: string): Promise<boolean> {
   }
 }
 
+/** A `path` that is a regular file searches only that file; otherwise the glob filter picks files. */
+async function candidates(
+  cwd: string,
+  globFilter: string | undefined,
+  path: string | undefined,
+): Promise<Candidate[] | string> {
+  const abs = path ? resolveInsideCwd(cwd, path) : null;
+  if (abs !== null && (await stat(abs)).isFile()) {
+    return [{ abs, rel: relative(realpathSync(cwd), abs).split("\\").join("/") }];
+  }
+  // Like ripgrep: a glob without '/' matches at any depth.
+  const pattern = !globFilter ? "**/*" : globFilter.includes("/") ? globFilter : `**/${globFilter}`;
+  return listCandidates(cwd, pattern, path);
+}
+
 export const grepTool: Tool = {
   readOnly: true,
   definition: {
@@ -31,11 +49,13 @@ export const grepTool: Tool = {
         pattern: { type: "string", description: "JavaScript regular expression." },
         path: {
           type: "string",
-          description: "Directory to search, relative to the project directory (default '.').",
+          description:
+            "Directory or single file to search, relative to the project directory (default '.').",
         },
         glob: {
           type: "string",
-          description: "Only search files matching this glob, for example '**/*.ts' (default all).",
+          description:
+            "Only search files matching this glob, for example '**/*.ts'. Without '/' it matches at any depth (default all).",
         },
         ignore_case: { type: "boolean", description: "Case-insensitive match (default false)." },
       },
@@ -64,9 +84,9 @@ export const grepTool: Tool = {
       return fail(`Invalid regex: ${e instanceof Error ? e.message : String(e)}`);
     }
     try {
-      const files = await listCandidates(
+      const files = await candidates(
         ctx.cwd,
-        (obj.glob as string | undefined) || "**/*",
+        obj.glob as string | undefined,
         obj.path as string | undefined,
       );
       if (typeof files === "string") return fail(files);

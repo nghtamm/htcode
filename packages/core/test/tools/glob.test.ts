@@ -21,7 +21,16 @@ describe("glob", () => {
     expect(r.content).not.toContain("node_modules");
     expect(r.content).not.toContain(".git");
     expect(r.content).not.toContain("link");
+    expect(r.content).not.toContain("foo.txt");
     expect(r.content).toContain("src/a.ts");
+    const via = await globTool.execute({ pattern: "link/*" }, makeCtx(cwd));
+    expect(via.content).toBe("No files matched.");
+  });
+
+  it("errors when path is a file", async () => {
+    const r = await globTool.execute({ pattern: "*", path: "src/a.ts" }, makeCtx(makeTree()));
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain("path must be a directory");
   });
 
   it("rejects a path outside cwd", async () => {

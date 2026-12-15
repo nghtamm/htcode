@@ -27,6 +27,11 @@ export async function listCandidates(
   const p = path || ".";
   const root = resolveInsideCwd(cwd, p);
   if (root === null) return `Cannot search '${p}': not found or outside the project directory.`;
+  try {
+    if (!(await stat(root)).isDirectory()) return `Cannot search '${p}': path must be a directory.`;
+  } catch {
+    return `Cannot search '${p}': not found or outside the project directory.`;
+  }
   const realCwd = realpathSync(cwd);
   const out: Candidate[] = [];
   const exclude = (entry: string | { name: string }) =>

@@ -24,6 +24,18 @@ describe("grep", () => {
     expect(r.content).not.toContain("bin.dat");
     expect(r.content).not.toContain("node_modules");
     expect(r.content).not.toContain("link");
+    expect(r.content).not.toContain("foo.txt");
+  });
+
+  it("searches a single file when path is a file", async () => {
+    const r = await grepTool.execute({ pattern: "foo", path: "src/a.ts" }, makeCtx(makeTree()));
+    expect(r.isError).toBe(false);
+    expect(r.content).toBe("src/a.ts:1: const foo = 1");
+  });
+
+  it("treats a glob without a slash as matching at any depth", async () => {
+    const r = await grepTool.execute({ pattern: "foo", glob: "*.ts" }, makeCtx(makeTree()));
+    expect(r.content).toBe("src/a.ts:1: const foo = 1");
   });
 
   it("reports an invalid regex as an error", async () => {
