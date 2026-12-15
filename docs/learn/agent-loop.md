@@ -14,7 +14,7 @@ Giới hạn lượt (`maxTurns`) chặn vòng lặp vô hạn và tốn tiền.
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts:57-127`: `runAgent` (vòng lặp `while` ở `:77`, chạy tool và gói `tool_result` ở `:109-122`, chạm giới hạn lượt ở `:125-126`).
+- `packages/core/src/agent/loop.ts:71-186`: `runAgent` (vòng lặp `while` ở `:101`, chạy tool và gói `tool_result` ở `:155-182`, chạm giới hạn lượt ở `:184-185`).
 - `packages/core/src/agent/system-prompt.ts:1`: `buildSystemPrompt`.
 
 ### Giới hạn chi phí và đóng `tool_use` mồ côi
