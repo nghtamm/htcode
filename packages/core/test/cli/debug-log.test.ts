@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   APIError,
+  APIUserAbortError,
   createAnthropicSender,
   type MessagesRequest,
   type MessagesResponse,
@@ -33,7 +34,8 @@ describe("withDebugLog", () => {
 
   it("writes {request, error} on API error and rethrows the same error", async () => {
     const dir = tmp();
-    const err = APIError.generate(429, undefined, "slow down", new Headers());
+    const body = { type: "error", error: { type: "rate_limit_error", message: "slow down" } };
+    const err = APIError.generate(429, body, undefined, new Headers());
     const send = withDebugLog(async () => {
       throw err;
     }, dir);
@@ -41,7 +43,7 @@ describe("withDebugLog", () => {
     expect(readAll(dir)).toEqual([
       {
         request: req,
-        error: { status: 429, message: "429 slow down" },
+        error: { status: 429, errorType: "rate_limit_error", message: "slow down" },
       },
     ]);
   });
@@ -66,6 +68,18 @@ describe("withDebugLog", () => {
           message: "Connection to api.anthropic.com failed: ENOTFOUND",
         },
       },
+    ]);
+  });
+
+  it("logs an aborted request as aborted, not as a network error", async () => {
+    const dir = tmp();
+    const err = new APIUserAbortError();
+    const send = withDebugLog(async () => {
+      throw err;
+    }, dir);
+    await expect(send(req)).rejects.toBe(err);
+    expect(readAll(dir)).toEqual([
+      { request: req, error: { status: 0, errorType: "aborted", message: "Request aborted." } },
     ]);
   });
 

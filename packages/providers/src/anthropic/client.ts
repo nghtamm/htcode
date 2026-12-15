@@ -1,8 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { MessagesRequest, MessagesResponse } from "./types.js";
 
-export const APIError = Anthropic.APIError;
-
 export interface AnthropicSenderOptions {
   apiKey: string;
   fetch?: typeof fetch;

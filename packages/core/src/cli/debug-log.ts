@@ -1,8 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { APIError } from "@htcode/providers";
 import type { CreateMessageFn } from "../agent/loop.js";
-import { connectionErrorMessage } from "./print.js";
+import { describeError } from "./errors.js";
 
 export type WriteFn = (file: string, content: string) => Promise<void>;
 
@@ -40,13 +39,9 @@ export function withDebugLog(
       await log({ request: req, response });
       return response;
     } catch (e) {
-      const error =
-        e instanceof APIError && e.status === undefined
-          ? { status: 0, errorType: "network_error", message: connectionErrorMessage(e) }
-          : e instanceof APIError
-            ? { status: e.status, message: e.message }
-            : { message: e instanceof Error ? e.message : String(e) };
-      await log({ request: req, error });
+      // M1 shape {status, errorType, message}; undefined fields drop out of the JSON.
+      const { status, errorType, message } = describeError(e);
+      await log({ request: req, error: { status, errorType, message } });
       throw e;
     }
   };

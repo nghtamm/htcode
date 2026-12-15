@@ -1,6 +1,6 @@
-import { APIError } from "@htcode/providers";
 import type { AgentEvent, AgentResult } from "../agent/loop.js";
 import { findUnpairedToolUses } from "../agent/tool-pairing.js";
+import { describeError } from "./errors.js";
 
 const MAX_INPUT_CHARS = 120;
 
@@ -45,20 +45,18 @@ export function formatSummary(result: AgentResult, perTurn: TurnTokens[] = []): 
   ].join("\n");
 }
 
-/** Connection failures are APIErrors without an HTTP status; keep the cause code (e.g. ENOTFOUND). */
-export function connectionErrorMessage(e: Error): string {
-  const cause = e.cause as { code?: unknown } | undefined;
-  const code = typeof cause?.code === "string" ? cause.code : undefined;
-  return code && !e.message.includes(code) ? `${e.message} (${code})` : e.message;
-}
-
 export function formatError(e: unknown): string {
-  if (e instanceof APIError && e.status === undefined) {
-    return `Connection error: ${connectionErrorMessage(e)}`;
+  const info = describeError(e);
+  switch (info.kind) {
+    case "connection":
+      return `Connection error: ${info.message}`;
+    case "aborted":
+      return info.message;
+    case "api": {
+      const type = info.errorType ? ` ${info.errorType}` : "";
+      return `API error ${info.status}${type}: ${info.message}`;
+    }
+    case "other":
+      return `Error: ${info.message}`;
   }
-  if (e instanceof APIError) {
-    return `API error ${e.status}: ${e.message}`;
-  }
-  const message = e instanceof Error ? e.message : String(e);
-  return `Error: ${message}`;
 }

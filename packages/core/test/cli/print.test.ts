@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { APIError, createAnthropicSender, type Usage } from "@htcode/providers";
+import { APIError, APIUserAbortError, createAnthropicSender, type Usage } from "@htcode/providers";
 import type { AgentResult } from "../../src/agent/loop.js";
 import { formatError, formatEvent, formatSummary } from "../../src/cli/print.js";
 
 describe("formatError", () => {
-  it("formats API errors", () => {
-    expect(formatError(APIError.generate(429, undefined, "slow down", new Headers()))).toBe(
-      "API error 429: 429 slow down",
+  it("formats API errors with the status once, the error type and the api message", () => {
+    const body = { type: "error", error: { type: "rate_limit_error", message: "slow down" } };
+    expect(formatError(APIError.generate(429, body, undefined, new Headers()))).toBe(
+      "API error 429 rate_limit_error: slow down",
     );
+  });
+
+  it("falls back to the error message when the body has no error type", () => {
+    expect(formatError(APIError.generate(500, undefined, "oops", new Headers()))).toBe(
+      "API error 500: 500 oops",
+    );
+  });
+
+  it("formats an aborted request without calling it a connection error", () => {
+    expect(formatError(new APIUserAbortError())).toBe("Request aborted.");
   });
 
   it("formats connection errors without an http status and keeps the cause code", async () => {

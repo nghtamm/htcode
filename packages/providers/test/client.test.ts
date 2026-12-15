@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { APIError, createAnthropicSender, type MessagesRequest } from "../src/index.js";
+import {
+  APIConnectionError,
+  APIError,
+  APIUserAbortError,
+  createAnthropicSender,
+  type MessagesRequest,
+} from "../src/index.js";
 
 const req: MessagesRequest = {
   model: "m",
@@ -100,5 +106,22 @@ describe("createAnthropicSender", () => {
     expect(err.status).toBe(400);
     expect(err.error.error.type).toBe("invalid_request_error");
     expect(err.message).toContain("bad");
+  });
+
+  it("re-exports the connection and abort error classes", async () => {
+    const f = vi.fn(async () => {
+      throw new Error("socket hang up");
+    });
+    const send = createAnthropicSender({
+      apiKey: "k",
+      fetch: f as unknown as typeof fetch,
+      maxRetries: 0,
+    });
+    const err: APIConnectionError = await send(req).catch((e) => e);
+    expect(err).toBeInstanceOf(APIConnectionError);
+    expect(err).toBeInstanceOf(APIError);
+    const abort: APIUserAbortError = new APIUserAbortError();
+    expect(abort).toBeInstanceOf(APIError);
+    expect(abort).not.toBeInstanceOf(APIConnectionError);
   });
 });
