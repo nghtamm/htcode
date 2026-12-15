@@ -19,7 +19,7 @@ export type CreateMessageFn = (req: MessagesRequest) => Promise<MessagesResponse
 export type AgentEvent =
   | { type: "assistant_text"; text: string }
   | { type: "tool_call"; id: string; name: string; input: unknown }
-  | { type: "tool_result"; id: string; content: string; isError: boolean }
+  | { type: "tool_result"; id: string; name: string; content: string; isError: boolean }
   | {
       type: "turn_usage";
       turn: number;
@@ -179,6 +179,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
           safeEmit({
             type: "tool_result",
             id: use.id,
+            name: use.name,
             content: outcome.content,
             isError: outcome.isError,
           });

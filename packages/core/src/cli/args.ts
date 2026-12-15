@@ -42,9 +42,10 @@ export function parseArgs(argv: string[]): CliOptions | { error: string } {
         }
         effort = value as Effort;
       } else if (arg === "--max-cost") {
+        // Plain decimals only: Number() would also take "0x10", "1e-1" or " 1".
         const n = Number(value);
-        if (value.trim() === "" || !Number.isFinite(n) || n <= 0) {
-          return { error: `Invalid --max-cost "${value}" (use a number > 0)` };
+        if (!/^\d+(\.\d+)?$/.test(value) || n <= 0) {
+          return { error: `Invalid --max-cost "${value}" (use a decimal number > 0, e.g. 0.5)` };
         }
         maxCostUsd = n;
       } else {

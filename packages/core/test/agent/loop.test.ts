@@ -128,6 +128,22 @@ describe("runAgent", () => {
     expect(b.content).toContain("Unknown tool");
   });
 
+  it("names the tool in tool_call and tool_result events", async () => {
+    const { createMessage } = script([
+      resp([toolUse("t1", "nope")], "tool_use"),
+      resp([{ type: "text", text: "ok" }], "end_turn"),
+    ]);
+    const { p, events } = run(createMessage);
+    await p;
+    const tools = events.filter((e) => e.type === "tool_call" || e.type === "tool_result");
+    expect(
+      tools.map((e) => [e.type, (e as { id: string }).id, (e as { name: string }).name]),
+    ).toEqual([
+      ["tool_call", "t1", "nope"],
+      ["tool_result", "t1", "nope"],
+    ]);
+  });
+
   it("returns is_error when a tool throws and keeps going", async () => {
     const boom: Tool = {
       readOnly: false,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APIError, APIUserAbortError, createAnthropicSender, type Usage } from "@htcode/providers";
 import type { AgentResult } from "../../src/agent/loop.js";
-import { formatError, formatEvent, formatSummary } from "../../src/cli/print.js";
+import { formatError, formatEvent, formatSummary, turnTokens } from "../../src/cli/print.js";
 
 describe("formatError", () => {
   it("formats API errors with the status once, the error type and the api message", () => {
@@ -53,6 +53,38 @@ describe("formatEvent", () => {
     });
     expect(line).not.toContain("\n");
     expect(line.length).toBeLessThan(200);
+  });
+});
+
+describe("tool lines", () => {
+  it("names the tool and a short id on call and result lines", () => {
+    const id = "toolu_01A09q90qw90lq917835";
+    expect(formatEvent({ type: "tool_call", id, name: "grep", input: { pattern: "x" } })).toBe(
+      '> grep#917835 {"pattern":"x"}',
+    );
+    expect(
+      formatEvent({ type: "tool_result", id, name: "grep", content: "a\nb", isError: false }),
+    ).toBe("< result grep#917835: a b");
+    expect(
+      formatEvent({ type: "tool_result", id, name: "bash", content: "boom", isError: true }),
+    ).toBe("! error bash#917835: boom");
+  });
+});
+
+describe("turnTokens", () => {
+  it("maps usage to per-turn tokens with null cache fields as 0", () => {
+    const usage = {
+      input_tokens: 1,
+      output_tokens: 2,
+      cache_read_input_tokens: null,
+      cache_creation_input_tokens: 4,
+    } as Usage;
+    expect(turnTokens(usage)).toEqual({
+      input_tokens: 1,
+      output_tokens: 2,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 4,
+    });
   });
 });
 

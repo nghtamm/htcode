@@ -1,8 +1,10 @@
+import type { Usage } from "@htcode/providers";
 import type { AgentEvent, AgentResult } from "../agent/loop.js";
 import { findUnpairedToolUses } from "../agent/tool-pairing.js";
 import { describeError } from "./errors.js";
 
 const MAX_INPUT_CHARS = 120;
+const SHORT_ID_CHARS = 6;
 
 function oneLine(s: string, max: number): string {
   const flat = s.replace(/\s+/g, " ").trim();
@@ -14,14 +16,19 @@ export function formatEvent(e: AgentEvent): string {
     case "assistant_text":
       return e.text;
     case "tool_call":
-      return `> ${e.name} ${oneLine(JSON.stringify(e.input) ?? "", MAX_INPUT_CHARS)}`;
+      return `> ${toolLabel(e)} ${oneLine(JSON.stringify(e.input) ?? "", MAX_INPUT_CHARS)}`;
     case "tool_result":
-      return `${e.isError ? "! error" : "< result"}: ${oneLine(e.content, MAX_INPUT_CHARS)}`;
+      return `${e.isError ? "! error" : "< result"} ${toolLabel(e)}: ${oneLine(e.content, MAX_INPUT_CHARS)}`;
     case "turn_usage": {
       const model = e.model === e.requestedModel ? e.model : `${e.requestedModel}->${e.model}`;
       return `[turn ${e.turn} ${model}] in=${e.usage.input_tokens} cache_read=${e.usage.cache_read_input_tokens ?? 0} cache_write=${e.usage.cache_creation_input_tokens ?? 0} out=${e.usage.output_tokens} ${formatCost(e.costUsd)} (total ${formatCost(e.totalCostUsd)})`;
     }
   }
+}
+
+/** "grep#917835": tool name and the id tail, so parallel results can be matched to their call. */
+function toolLabel(e: { name: string; id: string }): string {
+  return `${e.name}#${e.id.slice(-SHORT_ID_CHARS)}`;
 }
 
 function formatCost(c: number | null): string {
@@ -30,6 +37,16 @@ function formatCost(c: number | null): string {
 
 /** Per-turn token counts, kept by the CLI from turn_usage events. */
 export type TurnTokens = AgentResult["totalUsage"];
+
+/** The one place that turns a response's usage into TurnTokens (null cache fields count as 0). */
+export function turnTokens(usage: Usage): TurnTokens {
+  return {
+    input_tokens: usage.input_tokens,
+    output_tokens: usage.output_tokens,
+    cache_read_input_tokens: usage.cache_read_input_tokens ?? 0,
+    cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
+  };
+}
 
 export function formatSummary(result: AgentResult, perTurn: TurnTokens[] = []): string {
   const u = result.totalUsage;

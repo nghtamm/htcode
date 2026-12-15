@@ -4,12 +4,11 @@ import { fileURLToPath } from "node:url";
 import { createAnthropicSender } from "@htcode/providers";
 import { runAgent, type CreateMessageFn } from "../agent/loop.js";
 import { killAllBashGroups } from "../tools/bash.js";
-import { defaultTools } from "../tools/registry.js";
 import { parseArgs } from "./args.js";
 import { withDebugLog } from "./debug-log.js";
-import { formatError, formatEvent, formatSummary, type TurnTokens } from "./print.js";
+import { formatError, formatEvent, formatSummary, turnTokens, type TurnTokens } from "./print.js";
+import { agentOptions, exitCodeFor } from "./run.js";
 
-const MAX_TOKENS = 16000;
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 async function main(): Promise<void> {
@@ -40,31 +39,15 @@ async function main(): Promise<void> {
   if (args.debug) send = withDebugLog(send, join(repoRoot, ".htcode", "debug"));
 
   const perTurn: TurnTokens[] = [];
-  const result = await runAgent({
-    createMessage: send,
-    tools: defaultTools(),
-    cwd,
-    prompt: args.prompt,
-    model: args.model,
-    maxTokens: MAX_TOKENS,
-    effort: args.effort,
-    maxTurns: args.maxTurns,
-    maxCostUsd: args.maxCostUsd,
-    onEvent: (e) => {
-      if (e.type === "turn_usage") {
-        perTurn.push({
-          input_tokens: e.usage.input_tokens,
-          output_tokens: e.usage.output_tokens,
-          cache_read_input_tokens: e.usage.cache_read_input_tokens ?? 0,
-          cache_creation_input_tokens: e.usage.cache_creation_input_tokens ?? 0,
-        });
-      }
+  const result = await runAgent(
+    agentOptions(args, cwd, send, (e) => {
+      if (e.type === "turn_usage") perTurn.push(turnTokens(e.usage));
       console.log(formatEvent(e));
-    },
-  });
+    }),
+  );
 
   console.log(`\n${formatSummary(result, perTurn)}`);
-  if (result.stopReason !== "end_turn") process.exitCode = 1;
+  process.exitCode = exitCodeFor(result.stopReason);
 }
 
 // bash children run in their own process group, so a terminal signal reaches only node.

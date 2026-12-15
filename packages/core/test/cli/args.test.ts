@@ -45,4 +45,19 @@ describe("parseArgs", () => {
     expect("error" in parseArgs(["--max-cost", "0", "x"])).toBe(true);
     expect("error" in parseArgs(["--max-cost", "abc", "x"])).toBe(true);
   });
+
+  it("accepts only plain decimal numbers for --max-cost", () => {
+    for (const bad of ["0x10", "1e-1", "1e3", " 1", "1.", "+1", "-1", "Infinity", "0.0"]) {
+      expect("error" in parseArgs(["--max-cost", bad, "x"]), bad).toBe(true);
+    }
+    for (const [good, n] of [
+      ["1", 1],
+      ["0.05", 0.05],
+      ["12.5", 12.5],
+    ] as const) {
+      const r = parseArgs(["--max-cost", good, "x"]);
+      if ("error" in r) throw new Error(r.error);
+      expect(r.maxCostUsd).toBe(n);
+    }
+  });
 });

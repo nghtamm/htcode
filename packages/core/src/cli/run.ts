@@ -1,0 +1,31 @@
+import type { AgentEvent, CreateMessageFn, RunAgentOptions, StopReason } from "../agent/loop.js";
+import { defaultTools } from "../tools/registry.js";
+import type { CliOptions } from "./args.js";
+
+const MAX_TOKENS = 16000;
+
+/** Process exit code for a finished run: 0 only when the model ended its turn. */
+export function exitCodeFor(stopReason: StopReason): 0 | 1 {
+  return stopReason === "end_turn" ? 0 : 1;
+}
+
+/** Maps parsed CLI flags to runAgent options. */
+export function agentOptions(
+  args: CliOptions,
+  cwd: string,
+  createMessage: CreateMessageFn,
+  onEvent: (e: AgentEvent) => void,
+): RunAgentOptions {
+  return {
+    createMessage,
+    tools: defaultTools(),
+    cwd,
+    prompt: args.prompt,
+    model: args.model,
+    maxTokens: MAX_TOKENS,
+    effort: args.effort,
+    maxTurns: args.maxTurns,
+    maxCostUsd: args.maxCostUsd,
+    onEvent,
+  };
+}
