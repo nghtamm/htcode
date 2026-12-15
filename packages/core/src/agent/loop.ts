@@ -80,7 +80,14 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   }
   const registry = createToolRegistry(opts.tools);
   const ctx: ToolContext = { cwd: opts.cwd, readFiles: new Set() };
-  const emit = opts.onEvent ?? (() => {});
+  // A throwing listener must not stop the run and leave a tool_use without its result.
+  const safeEmit = (e: AgentEvent): void => {
+    try {
+      opts.onEvent?.(e);
+    } catch {
+      // listener errors are ignored
+    }
+  };
   const system = buildSystemPrompt(opts.cwd);
   const messages: MessageParam[] = [{ role: "user", content: opts.prompt }];
   const totalUsage = {
@@ -123,7 +130,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     totalUsage.cache_creation_input_tokens += response.usage.cache_creation_input_tokens ?? 0;
     const turnCost = costUsd(opts.model, response.usage);
     totalCostUsd = totalCostUsd === null || turnCost === null ? null : totalCostUsd + turnCost;
-    emit({
+    safeEmit({
       type: "turn_usage",
       turn: turns,
       model: response.model,
@@ -138,7 +145,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     finalText = textOf(response.content);
     for (const block of response.content) {
       if (block.type === "text") {
-        emit({ type: "assistant_text", text: block.text });
+        safeEmit({ type: "assistant_text", text: block.text });
       }
     }
 
@@ -162,14 +169,6 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     }
 
     // Consecutive read-only tools overlap; a write tool runs alone. Results keep tool_use order.
-    // A throwing listener must not reject Promise.all and leave the batch without results.
-    const safeEmit = (e: AgentEvent): void => {
-      try {
-        emit(e);
-      } catch {
-        // listener errors are ignored
-      }
-    };
     const results: ToolResultBlock[] = [];
     for (const batch of batchToolUses(uses, registry.get)) {
       const blocks = await Promise.all(

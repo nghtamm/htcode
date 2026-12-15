@@ -481,6 +481,26 @@ describe("parallel read-only tools", () => {
     ]);
   }, 1000);
 
+  it("keeps the history paired when a listener throws on assistant_text or turn_usage", async () => {
+    const seen: string[] = [];
+    const { createMessage } = script([
+      resp([text("looking"), toolUse("1", "r1"), toolUse("2", "r2")], "tool_use"),
+      done,
+    ]);
+    const r = await run(createMessage, {
+      tools: [mk("r1", true), mk("r2", true)],
+      onEvent: (e) => {
+        if (e.type !== "assistant_text" && e.type !== "turn_usage") return;
+        seen.push(e.type);
+        throw new Error("listener broke");
+      },
+    }).p;
+    expect(seen).toEqual(["turn_usage", "assistant_text", "turn_usage", "assistant_text"]);
+    expect(r.stopReason).toBe("end_turn");
+    expect(findUnpairedToolUses(r.messages)).toEqual([]);
+    expect(resultsOf(r.messages[2]).map((b) => b.tool_use_id)).toEqual(["1", "2"]);
+  });
+
   it("still pairs every tool_use when an event listener throws inside a batch", async () => {
     const tools = [mk("r1", true), mk("r2", true)];
     const { createMessage } = script([twoCalls("r1", "r2"), done]);
