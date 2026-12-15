@@ -1,7 +1,8 @@
-import { realpathSync } from "node:fs";
-import { open, readFile, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { relative } from "node:path";
+import { Worker } from "node:worker_threads";
 import { listCandidates, type Candidate } from "./glob.js";
+import type { GrepJob, GrepJobResult } from "./grep-worker.js";
 import { resolveInsideCwd } from "./paths.js";
 import { asObject, fail, ok, type Tool, type ToolOutcome } from "./types.js";
 
@@ -9,16 +10,31 @@ const MAX_MATCHES = 200;
 const MAX_LINE = 300;
 const MAX_FILE_BYTES = 1024 * 1024;
 const BINARY_SNIFF_BYTES = 8192;
+/** A regex like (a+)+$ can backtrack for hours; the worker is killed after this. */
+const REGEX_TIMEOUT_MS = 10_000;
 
-async function looksBinary(abs: string): Promise<boolean> {
-  const fh = await open(abs, "r");
-  try {
-    const buf = Buffer.alloc(BINARY_SNIFF_BYTES);
-    const { bytesRead } = await fh.read(buf, 0, BINARY_SNIFF_BYTES, 0);
-    return buf.subarray(0, bytesRead).includes(0);
-  } finally {
-    await fh.close();
-  }
+/** Runs the matching in a worker thread; resolves "timeout" if it takes longer than REGEX_TIMEOUT_MS. */
+function runInWorker(job: GrepJob): Promise<GrepJobResult | "timeout"> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./grep-worker.ts", import.meta.url), { workerData: job });
+    const timer = setTimeout(() => {
+      void worker.terminate();
+      resolve("timeout");
+    }, REGEX_TIMEOUT_MS);
+    worker.once("message", (result: GrepJobResult) => {
+      clearTimeout(timer);
+      void worker.terminate();
+      resolve(result);
+    });
+    worker.once("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    worker.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`grep worker exited with code ${code}`));
+    });
+  });
 }
 
 /** A `path` that is a regular file searches only that file; otherwise the glob filter picks files. */
@@ -29,7 +45,14 @@ async function candidates(
 ): Promise<Candidate[] | string> {
   const abs = path ? resolveInsideCwd(cwd, path) : null;
   if (abs !== null && (await stat(abs)).isFile()) {
-    return [{ abs, rel: relative(realpathSync(cwd), abs).split("\\").join("/") }];
+    return [
+      {
+        abs,
+        rel: relative(await realpath(cwd), abs)
+          .split("\\")
+          .join("/"),
+      },
+    ];
   }
   // Like ripgrep: a glob without '/' matches at any depth.
   const pattern = !globFilter ? "**/*" : globFilter.includes("/") ? globFilter : `**/${globFilter}`;
@@ -42,7 +65,9 @@ export const grepTool: Tool = {
     name: "grep",
     description:
       "Search file contents with a JavaScript regular expression. Returns 'relative/path:line: text' lines " +
-      `(max ${MAX_MATCHES}, text cut to ${MAX_LINE} chars). Skips node_modules, .git, binary files and files over 1 MB.`,
+      `(max ${MAX_MATCHES}, text cut to ${MAX_LINE} chars). Skips node_modules, .git, binary files and files over 1 MB. ` +
+      "Dot-directories (for example .github) are skipped unless path or glob names them. " +
+      "When path is a file, that file is searched even if glob is given.",
     input_schema: {
       type: "object",
       properties: {
@@ -77,9 +102,9 @@ export const grepTool: Tool = {
     if (obj.ignore_case !== undefined && typeof obj.ignore_case !== "boolean") {
       return fail("Invalid input: 'ignore_case' must be a boolean.");
     }
-    let re: RegExp;
+    const flags = obj.ignore_case ? "i" : "";
     try {
-      re = new RegExp(obj.pattern, obj.ignore_case ? "i" : "");
+      new RegExp(obj.pattern, flags); // syntax check only; the worker does the matching
     } catch (e) {
       return fail(`Invalid regex: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -90,26 +115,19 @@ export const grepTool: Tool = {
         obj.path as string | undefined,
       );
       if (typeof files === "string") return fail(files);
-      const lines: string[] = [];
-      let capped = false;
-      outer: for (const f of files) {
-        try {
-          if ((await stat(f.abs)).size > MAX_FILE_BYTES) continue;
-          if (await looksBinary(f.abs)) continue;
-          const text = await readFile(f.abs, "utf8");
-          const fileLines = text.split(/\r?\n/);
-          for (let i = 0; i < fileLines.length; i++) {
-            if (!re.test(fileLines[i]!)) continue;
-            if (lines.length >= MAX_MATCHES) {
-              capped = true;
-              break outer;
-            }
-            lines.push(`${f.rel}:${i + 1}: ${fileLines[i]!.slice(0, MAX_LINE)}`);
-          }
-        } catch {
-          continue; // unreadable file: skip
-        }
+      const result = await runInWorker({
+        pattern: obj.pattern,
+        flags,
+        files,
+        maxMatches: MAX_MATCHES,
+        maxLine: MAX_LINE,
+        maxFileBytes: MAX_FILE_BYTES,
+        sniffBytes: BINARY_SNIFF_BYTES,
+      });
+      if (result === "timeout") {
+        return fail(`Regex search timed out after ${REGEX_TIMEOUT_MS} ms; simplify the pattern.`);
       }
+      const { lines, capped } = result;
       if (lines.length === 0) return ok("No matches.");
       if (capped) lines.push("[more matches not shown, narrow the pattern or path]");
       return ok(lines.join("\n"));

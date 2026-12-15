@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { grepTool } from "../../src/tools/grep.js";
@@ -60,4 +60,49 @@ describe("grep", () => {
     const l = await grepTool.execute({ pattern: "^x", glob: "long.txt" }, makeCtx(cwd));
     expect(l.content).toBe(`long.txt:1: ${"x".repeat(300)}`);
   });
+
+  it("skips files over 1 MB", async () => {
+    const cwd = makeTmp();
+    writeFileSync(join(cwd, "big.txt"), "foo\n" + "x".repeat(1024 * 1024));
+    writeFileSync(join(cwd, "small.txt"), "foo\n");
+    const r = await grepTool.execute({ pattern: "foo" }, makeCtx(cwd));
+    expect(r.content).toBe("small.txt:1: foo");
+  });
+
+  it("skips a symlinked file that points outside cwd", async () => {
+    const cwd = makeTmp();
+    const outside = makeTmp();
+    writeFileSync(join(outside, "secret.txt"), "foo\n");
+    symlinkSync(join(outside, "secret.txt"), join(cwd, "escape.txt"));
+    const r = await grepTool.execute({ pattern: "foo" }, makeCtx(cwd));
+    expect(r.content).toBe("No matches.");
+  });
+
+  it("does not search inside a real .git dir, even when path points at it", async () => {
+    const cwd = makeTmp();
+    mkdirSync(join(cwd, ".git"));
+    writeFileSync(join(cwd, ".git", "config"), "foo\n");
+    writeFileSync(join(cwd, "a.txt"), "foo\n");
+    const ctx = makeCtx(cwd);
+    expect((await grepTool.execute({ pattern: "foo" }, ctx)).content).toBe("a.txt:1: foo");
+    expect((await grepTool.execute({ pattern: "foo", path: ".git" }, ctx)).content).toBe(
+      "No matches.",
+    );
+  });
+
+  it("does not split a surrogate pair when it truncates a line", async () => {
+    const cwd = makeTmp();
+    writeFileSync(join(cwd, "emoji.txt"), "x".repeat(299) + "\u{1F600}" + "tail");
+    const r = await grepTool.execute({ pattern: "tail" }, makeCtx(cwd));
+    expect(r.content).toBe(`emoji.txt:1: ${"x".repeat(299)}`);
+    expect(r.content).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+  });
+
+  it("stops a catastrophic regex after 10 s with an error", async () => {
+    const cwd = makeTmp();
+    writeFileSync(join(cwd, "evil.txt"), "a".repeat(40) + "b\n");
+    const r = await grepTool.execute({ pattern: "(a+)+$" }, makeCtx(cwd));
+    expect(r.isError).toBe(true);
+    expect(r.content).toBe("Regex search timed out after 10000 ms; simplify the pattern.");
+  }, 15_000);
 });

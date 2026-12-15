@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { globTool } from "../../src/tools/glob.js";
@@ -52,5 +52,56 @@ describe("glob", () => {
 
   it("errors on bad input", async () => {
     expect((await globTool.execute({}, makeCtx(makeTmp()))).isError).toBe(true);
+  });
+
+  it("skips a symlinked file that points outside cwd", async () => {
+    const cwd = makeTmp();
+    const outside = makeTmp();
+    writeFileSync(join(outside, "secret.txt"), "x");
+    symlinkSync(join(outside, "secret.txt"), join(cwd, "escape.txt"));
+    writeFileSync(join(cwd, "inside.txt"), "x");
+    const r = await globTool.execute({ pattern: "*.txt" }, makeCtx(cwd));
+    expect(r.content).toBe("inside.txt");
+  });
+
+  it("skips node_modules nested at any depth", async () => {
+    const cwd = makeTree();
+    mkdirSync(join(cwd, "src", "deep", "node_modules", "y"), { recursive: true });
+    writeFileSync(join(cwd, "src", "deep", "node_modules", "y", "z.ts"), "x");
+    writeFileSync(join(cwd, "src", "deep", "kept.ts"), "x");
+    const r = await globTool.execute({ pattern: "**/*.ts" }, makeCtx(cwd));
+    expect(r.content).toBe("src/a.ts\nsrc/deep/kept.ts");
+  });
+
+  it("skips a symlink whose real path is inside node_modules", async () => {
+    const cwd = makeTree();
+    symlinkSync(join(cwd, "node_modules", "x", "i.js"), join(cwd, "linked.js"));
+    const r = await globTool.execute({ pattern: "**/*.js" }, makeCtx(cwd));
+    expect(r.content).toBe("src/b.js");
+  });
+
+  it("lists a file once when a symlink inside cwd points to it", async () => {
+    const cwd = makeTree();
+    symlinkSync(join(cwd, "src", "a.ts"), join(cwd, "alias.ts"));
+    const r = await globTool.execute({ pattern: "**/*.ts" }, makeCtx(cwd));
+    expect(r.content).toBe("src/a.ts");
+  });
+
+  it("never lists files of a real .git dir, even when the pattern names it", async () => {
+    const cwd = makeTmp();
+    mkdirSync(join(cwd, ".git"));
+    writeFileSync(join(cwd, ".git", "config"), "x");
+    mkdirSync(join(cwd, ".github"));
+    writeFileSync(join(cwd, ".github", "ci.yml"), "x");
+    // control: an explicit dot-dir pattern does match
+    expect((await globTool.execute({ pattern: ".github/*" }, makeCtx(cwd))).content).toBe(
+      ".github/ci.yml",
+    );
+    expect((await globTool.execute({ pattern: ".git/*" }, makeCtx(cwd))).content).toBe(
+      "No files matched.",
+    );
+    expect((await globTool.execute({ pattern: "*", path: ".git" }, makeCtx(cwd))).content).toBe(
+      "No files matched.",
+    );
   });
 });

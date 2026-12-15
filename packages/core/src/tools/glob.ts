@@ -1,7 +1,6 @@
-import { realpathSync } from "node:fs";
-import { glob, stat } from "node:fs/promises";
-import { join, relative } from "node:path";
-import { resolveInsideCwd } from "./paths.js";
+import { glob, realpath, stat } from "node:fs/promises";
+import { join, sep } from "node:path";
+import { relativeInside, resolveInsideCwd } from "./paths.js";
 import { asObject, fail, ok, type Tool, type ToolOutcome } from "./types.js";
 
 const MAX_MATCHES = 500;
@@ -16,7 +15,8 @@ export interface Candidate {
 
 /**
  * Lists regular files matching `pattern` under `path` (default '.'), skipping
- * node_modules/.git and anything whose real path escapes cwd. Sorted by rel path.
+ * node_modules/.git (by name and by real path) and anything whose real path escapes cwd.
+ * Each real file appears once. Sorted by rel path.
  * Returns an error message string when `path` is not usable.
  */
 export async function listCandidates(
@@ -32,19 +32,29 @@ export async function listCandidates(
   } catch {
     return `Cannot search '${p}': not found or outside the project directory.`;
   }
-  const realCwd = realpathSync(cwd);
+  const realCwd = await realpath(cwd);
   const out: Candidate[] = [];
+  const seen = new Set<string>();
   const exclude = (entry: string | { name: string }) =>
     IGNORED.has(typeof entry === "string" ? entry : entry.name);
   for await (const match of glob(pattern, { cwd: root, exclude })) {
-    const abs = resolveInsideCwd(cwd, join(root, match));
-    if (abs === null) continue;
+    let abs: string;
+    try {
+      abs = await realpath(join(root, match));
+    } catch {
+      continue; // broken link or file removed meanwhile
+    }
+    const rel = relativeInside(realCwd, abs);
+    if (rel === null || seen.has(abs)) continue;
+    // A symlink can lead into node_modules or .git: check the real path too.
+    if (rel.split(sep).some((part) => IGNORED.has(part))) continue;
     try {
       if (!(await stat(abs)).isFile()) continue;
     } catch {
       continue;
     }
-    out.push({ abs, rel: relative(realCwd, abs).split("\\").join("/") });
+    seen.add(abs);
+    out.push({ abs, rel: rel.split(sep).join("/") });
   }
   out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
   return out;
@@ -56,7 +66,8 @@ export const globTool: Tool = {
     name: "glob",
     description:
       "Find files by glob pattern (for example '**/*.ts'). Returns paths relative to the project directory, sorted, one per line " +
-      `(max ${MAX_MATCHES}). Skips node_modules and .git.`,
+      `(max ${MAX_MATCHES}). Skips node_modules and .git. ` +
+      "Dot-directories (for example .github) are skipped unless the pattern names them, as in '.github/**/*.yml'.",
     input_schema: {
       type: "object",
       properties: {
