@@ -3,6 +3,7 @@ export { resolveInsideCwd } from "./tools/paths.js";
 export { readFileTool } from "./tools/read-file.js";
 export { listFilesTool } from "./tools/list-files.js";
 export { editFileTool } from "./tools/edit-file.js";
+export { bashTool } from "./tools/bash.js";
 export { createToolRegistry, defaultTools } from "./tools/registry.js";
 export { runAgent } from "./agent/loop.js";
 export type {

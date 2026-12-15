@@ -11,3 +11,4 @@ Mỗi concept AI/agent có một file trong thư mục này (khung: xem skill `t
 | 5   | Thinking block và effort    | thinking-blocks.md     | M1  | 2026-12-03 |
 | 6   | Prompt caching              | prompt-caching.md      | M2  | 2026-12-14 |
 | 7   | Gọi tool song song          | parallel-tool-calls.md | M2  | 2026-12-15 |
+| 8   | Tool shell (bash)           | shell-tool.md          | M2  | 2026-12-15 |
