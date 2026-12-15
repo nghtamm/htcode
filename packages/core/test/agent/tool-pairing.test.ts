@@ -26,6 +26,16 @@ describe("tool pairing", () => {
     expect(findUnpairedToolUses(messages)).toEqual(["b"]);
   });
 
+  it("keeps tool_use order across messages and ignores results that come before the call", () => {
+    const messages: MessageParam[] = [
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "c", content: "early" }] },
+      ...history(),
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: "ok" }] },
+      { role: "assistant", content: [{ type: "tool_use", id: "c", name: "t", input: {} }] },
+    ];
+    expect(findUnpairedToolUses(messages)).toEqual(["b", "c"]);
+  });
+
   it("appends one user message closing every dangling tool_use", () => {
     const messages = history();
     closeDanglingToolUses(messages, "x");

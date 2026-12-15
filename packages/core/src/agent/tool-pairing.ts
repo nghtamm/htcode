@@ -8,18 +8,22 @@ function blocksOf(m: MessageParam): Block[] {
 
 /** Ids of `tool_use` blocks that have no `tool_result` anywhere after them. */
 export function findUnpairedToolUses(messages: MessageParam[]): string[] {
-  const unpaired: string[] = [];
-  messages.forEach((m, i) => {
-    if (m.role !== "assistant") return;
-    for (const b of blocksOf(m)) {
-      if (b.type !== "tool_use") continue;
-      const answered = messages
-        .slice(i + 1)
-        .some((n) => blocksOf(n).some((r) => r.type === "tool_result" && r.tool_use_id === b.id));
-      if (!answered) unpaired.push(b.id as string);
+  // One backward pass: `answered` holds the ids of results seen in later messages.
+  const answered = new Set<unknown>();
+  const perMessage: string[][] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    const blocks = blocksOf(m);
+    if (m.role === "assistant") {
+      perMessage.push(
+        blocks
+          .filter((b) => b.type === "tool_use" && !answered.has(b.id))
+          .map((b) => b.id as string),
+      );
     }
-  });
-  return unpaired;
+    for (const b of blocks) if (b.type === "tool_result") answered.add(b.tool_use_id);
+  }
+  return perMessage.reverse().flat();
 }
 
 /**

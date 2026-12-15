@@ -17,8 +17,10 @@ export function formatEvent(e: AgentEvent): string {
       return `> ${e.name} ${oneLine(JSON.stringify(e.input) ?? "", MAX_INPUT_CHARS)}`;
     case "tool_result":
       return `${e.isError ? "! error" : "< result"}: ${oneLine(e.content, MAX_INPUT_CHARS)}`;
-    case "turn_usage":
-      return `[turn ${e.turn} ${e.model}] in=${e.usage.input_tokens} cache_read=${e.usage.cache_read_input_tokens ?? 0} cache_write=${e.usage.cache_creation_input_tokens ?? 0} out=${e.usage.output_tokens} ${formatCost(e.costUsd)} (total ${formatCost(e.totalCostUsd)})`;
+    case "turn_usage": {
+      const model = e.model === e.requestedModel ? e.model : `${e.requestedModel}->${e.model}`;
+      return `[turn ${e.turn} ${model}] in=${e.usage.input_tokens} cache_read=${e.usage.cache_read_input_tokens ?? 0} cache_write=${e.usage.cache_creation_input_tokens ?? 0} out=${e.usage.output_tokens} ${formatCost(e.costUsd)} (total ${formatCost(e.totalCostUsd)})`;
+    }
   }
 }
 

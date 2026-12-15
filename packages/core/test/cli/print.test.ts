@@ -70,6 +70,7 @@ describe("turn_usage", () => {
         type: "turn_usage",
         turn: 2,
         model: "claude-haiku-5-5",
+        requestedModel: "claude-haiku-5-5",
         usage,
         costUsd: 0.000123,
         totalCostUsd: 0.000456,
@@ -79,12 +80,29 @@ describe("turn_usage", () => {
     );
   });
 
+  it("shows the requested and the actual model when they differ", () => {
+    expect(
+      formatEvent({
+        type: "turn_usage",
+        turn: 3,
+        model: "claude-haiku-5-5-20261101",
+        requestedModel: "claude-haiku-5-5",
+        usage,
+        costUsd: null,
+        totalCostUsd: null,
+      }),
+    ).toBe(
+      "[turn 3 claude-haiku-5-5->claude-haiku-5-5-20261101] in=10 cache_read=30 cache_write=40 out=20 $? (total $?)",
+    );
+  });
+
   it("formats an unknown cost as $?", () => {
     expect(
       formatEvent({
         type: "turn_usage",
         turn: 1,
         model: "m",
+        requestedModel: "m",
         usage,
         costUsd: null,
         totalCostUsd: null,

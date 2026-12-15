@@ -229,7 +229,8 @@ describe("runAgent", () => {
     const { p, events } = run(createMessage, { model: "claude-haiku-5-5" });
     const r = await p;
     const usage = events.filter((e) => e.type === "turn_usage");
-    expect(usage[0]).toMatchObject({ model: "claude-haiku-5-5" });
+    // The response's own model is reported next to the requested one.
+    expect(usage[0]).toMatchObject({ model: "m", requestedModel: "claude-haiku-5-5" });
     expect((usage[0] as { costUsd: number }).costUsd).toBeCloseTo(0.005);
     expect((usage[1] as { totalCostUsd: number }).totalCostUsd).toBeCloseTo(0.01);
     expect(r.totalCostUsd).toBeCloseTo(0.01);
@@ -375,5 +376,32 @@ describe("parallel read-only tools", () => {
       .filter((e) => e.type === "tool_result")
       .map((e) => (e as { id: string }).id);
     expect(order).toEqual(["2", "1"]);
+  });
+
+  it("still pairs every tool_use when an event listener throws inside a batch", async () => {
+    const tools = [mk("r1", true), mk("r2", true)];
+    const { createMessage } = script([twoCalls("r1", "r2"), done]);
+    const r = await runAgent({
+      createMessage,
+      tools,
+      cwd: process.cwd(),
+      prompt: "hi",
+      model: "test-model",
+      maxTokens: 1000,
+      effort: "high",
+      maxTurns: 10,
+      onEvent: (e) => {
+        if (e.type === "tool_call" || e.type === "tool_result") throw new Error("listener broke");
+      },
+    });
+    expect(r.stopReason).toBe("end_turn");
+    assertPaired(r.messages);
+    const results = (r.messages[2]!.content as Array<{ tool_use_id: string; content: string }>).map(
+      (b) => [b.tool_use_id, b.content],
+    );
+    expect(results).toEqual([
+      ["1", "r1"],
+      ["2", "r2"],
+    ]);
   });
 });

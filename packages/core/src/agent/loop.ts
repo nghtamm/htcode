@@ -23,7 +23,10 @@ export type AgentEvent =
   | {
       type: "turn_usage";
       turn: number;
+      /** The model that answered, from the response. */
       model: string;
+      /** The model id that was sent in the request. */
+      requestedModel: string;
       usage: Usage;
       costUsd: number | null;
       totalCostUsd: number | null;
@@ -123,7 +126,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     emit({
       type: "turn_usage",
       turn: turns,
-      model: opts.model,
+      model: response.model,
+      requestedModel: opts.model,
       usage: response.usage,
       costUsd: turnCost,
       totalCostUsd,
@@ -158,13 +162,21 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     }
 
     // Consecutive read-only tools overlap; a write tool runs alone. Results keep tool_use order.
+    // A throwing listener must not reject Promise.all and leave the batch without results.
+    const safeEmit = (e: AgentEvent): void => {
+      try {
+        emit(e);
+      } catch {
+        // listener errors are ignored
+      }
+    };
     const results: ToolResultBlock[] = [];
     for (const batch of batchToolUses(uses, registry.get)) {
       const blocks = await Promise.all(
         batch.map(async (use) => {
-          emit({ type: "tool_call", id: use.id, name: use.name, input: use.input });
+          safeEmit({ type: "tool_call", id: use.id, name: use.name, input: use.input });
           const outcome = await runTool(registry.get(use.name), use.name, use.input, ctx);
-          emit({
+          safeEmit({
             type: "tool_result",
             id: use.id,
             content: outcome.content,
