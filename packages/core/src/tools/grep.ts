@@ -67,7 +67,7 @@ export function createGrepTool({ timeoutMs = DEFAULT_TIMEOUT_MS } = {}): Tool {
       name: "grep",
       description:
         "Search file contents with a JavaScript regular expression. Returns 'relative/path:line: text' lines " +
-        `(max ${MAX_MATCHES}, text cut to ${MAX_LINE} chars). Skips node_modules, .git, binary files and files over 1 MB. ` +
+        `(max ${MAX_MATCHES}, text cut to ${MAX_LINE} chars). Skips node_modules and .git (unless path points into them), binary files and files over 1 MB. ` +
         "Dot-files and dot-directories (e.g. .env, .github) are skipped unless path or glob names them explicitly. " +
         "When path is a file, that file is searched even if glob is given.",
       input_schema: {

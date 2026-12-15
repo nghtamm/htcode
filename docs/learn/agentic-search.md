@@ -9,7 +9,7 @@ agentic search, grep tool, glob tool, ripgrep, embeddings vs grep, RAG, result c
 Để tìm code trong repo, agent không cần vector database hay embeddings. Claude Code dùng cách "agentic search": model tự gọi `glob` (tìm file theo tên) và `grep` (tìm theo nội dung), đọc kết quả rồi gọi `read_file` cho file cần xem. Model tự lặp: thử một pattern, thấy kết quả, thu hẹp hoặc đổi pattern.
 Ưu điểm so với embeddings: không cần lập chỉ mục, không bị lỗi thời khi file đổi, kết quả chính xác và giải thích được (khớp đúng dòng nào), không cần dịch vụ ngoài.
 Phải giới hạn kết quả: một pattern quá rộng (ví dụ `.`) có thể ra hàng chục nghìn dòng, làm đầy context. Vì vậy `glob` tối đa 500 file, `grep` tối đa 200 dòng, mỗi dòng cắt 300 ký tự, kèm ghi chú cho model biết còn nữa và nên thu hẹp pattern.
-Bỏ qua thứ không đáng tìm: `node_modules`, `.git`, file nhị phân (có byte NUL), file quá lớn (trên 1 MB).
+Bỏ qua thứ không đáng tìm: `node_modules` và `.git` (trừ khi `path` trỏ thẳng vào đó), file nhị phân (có byte NUL), file quá lớn (trên 1 MB).
 An toàn: một symlink trong repo có thể trỏ ra ngoài thư mục dự án. Mọi file ứng viên đều đi qua `resolveInsideCwd` (resolve symlink) và bị bỏ nếu thoát khỏi cwd.
 
 ## Trong code của mình

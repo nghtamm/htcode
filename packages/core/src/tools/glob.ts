@@ -73,7 +73,7 @@ export const globTool: Tool = {
     name: "glob",
     description:
       "Find files by glob pattern (for example '**/*.ts'). Returns paths relative to the project directory, sorted, one per line " +
-      `(max ${MAX_MATCHES}). Skips node_modules and .git. ` +
+      `(max ${MAX_MATCHES}). Skips node_modules and .git (unless path points into them). ` +
       "Dot-files and dot-directories (e.g. .env, .github) are skipped unless the pattern names them explicitly.",
     input_schema: {
       type: "object",
