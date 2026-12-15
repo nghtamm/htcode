@@ -1,10 +1,11 @@
-import type {
-  MessageParam,
-  MessagesRequest,
-  MessagesResponse,
-  ToolResultBlock,
-  ToolUseBlock,
-  Usage,
+import {
+  costUsd,
+  type MessageParam,
+  type MessagesRequest,
+  type MessagesResponse,
+  type ToolResultBlock,
+  type ToolUseBlock,
+  type Usage,
 } from "@htcode/providers";
 import { createToolRegistry } from "../tools/registry.js";
 import type { Tool, ToolContext, ToolOutcome } from "../tools/types.js";
@@ -16,7 +17,14 @@ export type AgentEvent =
   | { type: "assistant_text"; text: string }
   | { type: "tool_call"; id: string; name: string; input: unknown }
   | { type: "tool_result"; id: string; content: string; isError: boolean }
-  | { type: "turn_usage"; turn: number; usage: Usage };
+  | {
+      type: "turn_usage";
+      turn: number;
+      model: string;
+      usage: Usage;
+      costUsd: number | null;
+      totalCostUsd: number | null;
+    };
 
 export type StopReason = "end_turn" | "max_turns" | "max_tokens" | "refusal" | "other";
 
@@ -25,7 +33,14 @@ export interface AgentResult {
   rawStopReason: string;
   messages: MessageParam[];
   finalText: string;
-  totalUsage: { input_tokens: number; output_tokens: number };
+  totalUsage: {
+    input_tokens: number;
+    output_tokens: number;
+    cache_read_input_tokens: number;
+    cache_creation_input_tokens: number;
+  };
+  /** null when any turn used a model without a known price. */
+  totalCostUsd: number | null;
   turns: number;
 }
 
@@ -55,7 +70,13 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   const emit = opts.onEvent ?? (() => {});
   const system = buildSystemPrompt(opts.cwd);
   const messages: MessageParam[] = [{ role: "user", content: opts.prompt }];
-  const totalUsage = { input_tokens: 0, output_tokens: 0 };
+  const totalUsage = {
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0,
+  };
+  let totalCostUsd: number | null = 0;
   let finalText = "";
   let turns = 0;
 
@@ -65,6 +86,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     messages,
     finalText,
     totalUsage,
+    totalCostUsd,
     turns,
   });
 
@@ -77,12 +99,25 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       messages,
       tools: registry.definitions,
       output_config: { effort: opts.effort },
+      // Automatic prompt caching: the API marks the last cacheable block.
+      cache_control: { type: "ephemeral" },
     });
     turns++;
     raw = response.stop_reason ?? "unknown";
     totalUsage.input_tokens += response.usage.input_tokens;
     totalUsage.output_tokens += response.usage.output_tokens;
-    emit({ type: "turn_usage", turn: turns, usage: response.usage });
+    totalUsage.cache_read_input_tokens += response.usage.cache_read_input_tokens ?? 0;
+    totalUsage.cache_creation_input_tokens += response.usage.cache_creation_input_tokens ?? 0;
+    const turnCost = costUsd(opts.model, response.usage);
+    totalCostUsd = totalCostUsd === null || turnCost === null ? null : totalCostUsd + turnCost;
+    emit({
+      type: "turn_usage",
+      turn: turns,
+      model: opts.model,
+      usage: response.usage,
+      costUsd: turnCost,
+      totalCostUsd,
+    });
 
     // Appended exactly as received: thinking blocks (with signature) and unknown types included.
     messages.push({ role: "assistant", content: response.content });

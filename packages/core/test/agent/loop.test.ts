@@ -192,7 +192,59 @@ describe("runAgent", () => {
     ]);
     const { p, events } = run(createMessage);
     const r = await p;
-    expect(r.totalUsage).toEqual({ input_tokens: 20, output_tokens: 10 });
+    expect(r.totalUsage).toEqual({
+      input_tokens: 20,
+      output_tokens: 10,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    });
     expect(events.filter((e) => e.type === "turn_usage")).toHaveLength(2);
+  });
+
+  const twoTurns = (usage?: Parameters<typeof resp>[2]) =>
+    script([
+      resp([toolUse("a", "list_files")], "tool_use", usage),
+      resp([{ type: "text", text: "ok" }], "end_turn", usage),
+    ]);
+
+  it("sends top-level cache_control ephemeral on every request", async () => {
+    const { createMessage, requests } = twoTurns();
+    await run(createMessage).p;
+    expect(requests).toHaveLength(2);
+    for (const r of requests) expect(r.cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("keeps system and tools byte-identical across turns", async () => {
+    const { createMessage, requests } = twoTurns();
+    await run(createMessage).p;
+    expect(JSON.stringify(requests[0]!.system)).toBe(JSON.stringify(requests[1]!.system));
+    expect(JSON.stringify(requests[0]!.tools)).toBe(JSON.stringify(requests[1]!.tools));
+  });
+
+  it("emits per-turn cost and running total with the model name", async () => {
+    const { createMessage } = twoTurns({ input_tokens: 50_000, output_tokens: 0 });
+    const { p, events } = run(createMessage, { model: "claude-haiku-5-5" });
+    const r = await p;
+    const usage = events.filter((e) => e.type === "turn_usage");
+    expect(usage[0]).toMatchObject({ model: "claude-haiku-5-5" });
+    expect((usage[0] as { costUsd: number }).costUsd).toBeCloseTo(0.005);
+    expect((usage[1] as { totalCostUsd: number }).totalCostUsd).toBeCloseTo(0.01);
+    expect(r.totalCostUsd).toBeCloseTo(0.01);
+  });
+
+  it("sums cache fields into totalUsage", async () => {
+    const { createMessage } = twoTurns({
+      cache_read_input_tokens: 100,
+      cache_creation_input_tokens: 50,
+    });
+    const r = await run(createMessage).p;
+    expect(r.totalUsage.cache_read_input_tokens).toBe(200);
+    expect(r.totalUsage.cache_creation_input_tokens).toBe(100);
+  });
+
+  it("reports null cost for an unknown model", async () => {
+    const { createMessage } = twoTurns();
+    const r = await run(createMessage, { model: "test-model" }).p;
+    expect(r.totalCostUsd).toBeNull();
   });
 });
