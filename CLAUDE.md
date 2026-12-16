@@ -10,7 +10,7 @@ pnpm monorepo, TypeScript, ESM (NodeNext, imports end in `.js`).
 - `packages/core`: agent core (loop, tools, permissions...), CLI `src/cli/main.ts`.
 - `docs/learn/`: learning notebook (Vietnamese). `.claude/`: hooks, `reviewer` agent, skills `teach-concept` and `merge-module`.
 
-## Current milestone: M2 (SDK, bash/grep, limits, cost meter, prompt caching)
+## Current milestone: M3 (streaming, JSONL protocol: thread/turn/item, approval request)
 
 Plans: `docs/superpowers/plans/`. Do nothing outside the current milestone.
 
