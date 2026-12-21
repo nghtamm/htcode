@@ -17,7 +17,7 @@ M5 sẽ thêm chế độ quyền (permission mode) và luật cho phép/từ ch
 - `packages/core/src/agent/loop.ts:63`: kiểu `ApprovalCall`, `ApprovalDecision`, `RequestApprovalFn`; `:94` `RunAgentOptions.requestApproval`.
 - `packages/core/src/agent/loop.ts:256`: chỉ tool đã biết, `readOnly: false` và có callback mới bị hỏi; `:261` kiểm tra lại `signal.aborted` sau khi chờ xong (accept cùng lúc abort thì không chạy); `:269` từ chối thành `tool_result` `is_error` với status `declined`.
 - `packages/core/src/agent/loop.ts:309`: `approve`: đua giữa câu trả lời và abort, `.catch` gắn ngay (reject muộn không thành unhandled), chỉ `decision === "accept"` mới cho chạy, `reason` không phải chuỗi hoặc chỉ toàn khoảng trắng thì bỏ qua, mọi thao tác đọc câu trả lời nằm trong khối bị bắt lỗi (getter ném lỗi cũng là từ chối), callback nhận bản sao `structuredClone` của input, gỡ listener trong `finally`.
-- `examples/drive-agent.mjs:139`: `approve` là phía client của việc duyệt: in tool và input, hỏi `y/N` trên terminal (`ask`, `:128`); chỉ `y`/`yes` là accept, stdin đóng là decline; `--yes` bỏ qua câu hỏi.
+- `examples/drive-agent.mjs:158`: `approve` là phía client của việc duyệt: in tool và input, hỏi `y/N` trên terminal (`ask`, `:147`); chỉ `y`/`yes` là accept, stdin đóng là decline; `--yes` bỏ qua câu hỏi.
 
 ## Tài liệu gốc
 

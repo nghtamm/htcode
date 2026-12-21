@@ -22,6 +22,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  spawnSync("pkill", ["-f", marker]); // never leave a sleep behind, even when a test failed
   await rm(base, { recursive: true, force: true });
 });
 
@@ -35,7 +36,13 @@ interface Run {
 /** Runs the real script as a child process against the fake server. stdin: closed, or text kept open. */
 async function run(
   args: string[],
-  opts: { scenario: string; stdin?: string; env?: Record<string, string> },
+  opts: {
+    scenario: string;
+    stdin?: string;
+    env?: Record<string, string>;
+    /** Send this signal to the script once its stdout shows the text. */
+    signalWhen?: { text: string; signal: NodeJS.Signals };
+  },
 ): Promise<Run> {
   const pidFile = join(base, "server.pid");
   const child = spawn(process.execPath, [script, ...args], {
@@ -52,7 +59,15 @@ async function run(
   });
   let stdout = "";
   let stderr = "";
-  child.stdout.on("data", (c: Buffer) => (stdout += c.toString("utf8")));
+  let signalled = false;
+  child.stdout.on("data", (c: Buffer) => {
+    stdout += c.toString("utf8");
+    const w = opts.signalWhen;
+    if (w && !signalled && stdout.includes(w.text)) {
+      signalled = true;
+      child.kill(w.signal);
+    }
+  });
   child.stderr.on("data", (c: Buffer) => (stderr += c.toString("utf8")));
   child.stdin.on("error", () => {}); // the script may exit before reading it all
   if (opts.stdin === undefined) child.stdin.end();
@@ -142,7 +157,9 @@ describe("examples/drive-agent.mjs", () => {
     const m = summary(r)!;
     expect(m[2]).toBe(m[3]);
     await vi.waitFor(() => expect(alive(r.serverPid!)).toBe(false), { timeout: 3000 });
-    expect(spawnSync("pgrep", ["-f", marker]).status).toBe(1); // 1 = no match
+    await vi.waitFor(() => expect(spawnSync("pgrep", ["-f", marker]).status).toBe(1), {
+      timeout: 3000,
+    }); // 1 = no match
   });
 
   it("runs two prompts as two turns on one thread", { timeout: 30_000 }, async () => {
@@ -165,5 +182,43 @@ describe("examples/drive-agent.mjs", () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("--bogus");
     expect(r.serverPid).toBeNull();
+  });
+
+  it("does not read stdin with --yes", { timeout: 30_000 }, async () => {
+    const r = await run(["--cwd", "project", "--yes", prompt], {
+      scenario: "fix",
+      stdin: "n\nn\n",
+    });
+    expect(r.code).toBe(0);
+    expect(await fixture()).toContain("a + b");
+  });
+
+  it("sends no further prompt after an interrupted turn", { timeout: 30_000 }, async () => {
+    const r = await run(
+      ["--cwd", "project", "--yes", "--interrupt-after", "300", "Run: sleep", "second-prompt"],
+      { scenario: "sleep" },
+    );
+    expect(r.code).toBe(1);
+    expect(summary(r)![1]).toBe("1");
+    expect(r.stdout).not.toContain("second-prompt");
+  });
+
+  it("stops the server when the script gets SIGTERM mid-turn", { timeout: 30_000 }, async () => {
+    const r = await run(["--cwd", "project", "--yes", "Run: sleep"], {
+      scenario: "sleep",
+      signalWhen: { text: "[tool] bash", signal: "SIGTERM" },
+    });
+    expect(r.code).toBe(1);
+    await vi.waitFor(() => expect(alive(r.serverPid!)).toBe(false), { timeout: 3000 });
+    await vi.waitFor(() => expect(spawnSync("pgrep", ["-f", marker]).status).toBe(1), {
+      timeout: 3000,
+    });
+  });
+
+  it("fails cleanly when the server dies on turn/start", { timeout: 30_000 }, async () => {
+    const r = await run(["--cwd", "project", "--yes", prompt], { scenario: "die-on-turn" });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/drive-agent: .*server exited/);
+    expect(r.stderr).not.toMatch(/Unhandled|\n\s+at /);
   });
 });

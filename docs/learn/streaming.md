@@ -17,7 +17,7 @@ Stream đứt giữa chừng (mất mạng, sự kiện `error`, thiếu `messag
 - `packages/providers/src/anthropic/client.ts:16`: `createAnthropicProvider` bọc `client.messages.stream`; dòng 40 lấy message đầy đủ bằng `finalMessage()`; người dùng dừng giữa chừng thì `for await` tự đóng stream và hủy request HTTP.
 - `packages/core/src/agent/loop.ts:175`: vòng `for await` đọc stream, phát `text_delta` (dòng 190); dòng 193 ném lỗi nếu stream hết mà không có `message`; dòng 197 cộng token từ `message_start` và phát `turn_usage` với `incomplete: true` rồi ném lại lỗi.
 - `packages/core/src/cli/print.ts:36`: `createEventPrinter` ghi từng delta không xuống dòng, `assistant_text` (hoặc sự kiện khác khi stream lỗi giữa chừng) kết thúc dòng; `main.ts:44` dùng nó.
-- `examples/drive-agent.mjs:176`: script ngoài in từng `item/delta` ngay khi nhận, không chờ hết câu.
+- `examples/drive-agent.mjs:195`: script ngoài in từng `item/delta` ngay khi nhận, không chờ hết câu.
 
 ## Tài liệu gốc
 

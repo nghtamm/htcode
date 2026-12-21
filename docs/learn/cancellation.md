@@ -20,7 +20,7 @@ Mỗi `tool_result` có `status`: `interrupted` nếu chính tool bị hủy gi�
 - `packages/core/src/agent/loop.ts:246`: batch chưa bắt đầu mà đã abort thì trả `notExecuted` (`:301`) thay vì chạy; `:263` ánh xạ `status` của `tool_result`; `:292` abort giữa batch cuối thì giữ kết quả, không gửi request tiếp.
 - `packages/core/src/tools/bash.ts:107`: signal đã abort thì không spawn; `:168` listener `abort` giết process group (`killGroup`) và chờ pipe đóng (`armGrace`); gỡ listener trong `finish` (`:157`).
 - `packages/core/src/tools/types.ts:8` `ToolContext.signal`, `:15` `ToolOutcome.interrupted`.
-- `examples/drive-agent.mjs:182`: với `--interrupt-after`, đồng hồ chạy từ lúc tool đầu tiên bắt đầu; hết giờ mà turn còn chạy thì script gửi `turn/interrupt` (`:183`).
+- `examples/drive-agent.mjs:201`: với `--interrupt-after`, đồng hồ chạy từ lúc tool đầu tiên bắt đầu; hết giờ mà turn còn chạy thì script gửi `turn/interrupt` (`:202`).
 
 ## Tài liệu gốc
 

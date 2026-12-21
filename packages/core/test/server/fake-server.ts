@@ -17,6 +17,12 @@ if (scenario === "crash") {
   process.exit(3);
 }
 
+if (scenario === "die-on-turn") {
+  process.stdin.on("data", (c) => {
+    if (String(c).includes('"turn/start"')) process.exit(3);
+  });
+}
+
 let requests = 0;
 const provider = providerFrom(async (req) => {
   const n = requests++;

@@ -69,11 +69,30 @@ server.on("close", (code, signal) => {
   breakAll(new Error(closing ? `stopped (server exit, ${how})` : `server exited early (${how})`));
 });
 
-// Ctrl-C: closing the server's stdin makes it shut down.
+// Closing the server's stdin makes it shut down. If it is still there after 5 seconds, ask it to
+// stop (SIGTERM), and 2 seconds later force it (SIGKILL).
+let killTimers = [];
+function stopServer() {
+  if (closing) return;
+  closing = true;
+  server.stdin.end();
+  killTimers = [
+    setTimeout(() => server.kill("SIGTERM"), 5000),
+    setTimeout(() => server.kill("SIGKILL"), 7000),
+  ];
+}
+server.once("close", () => killTimers.forEach(clearTimeout));
+
+// Ctrl-C: stop the server. A second Ctrl-C kills it at once.
+let signalled = false;
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
-    closing = true;
-    server.stdin.end();
+    if (signalled) {
+      server.kill("SIGKILL");
+      process.exit(1);
+    }
+    signalled = true;
+    stopServer();
   });
 }
 
@@ -180,7 +199,7 @@ function notification(method, p) {
       line(`[tool] ${p.item.tool} ${short(p.item.input)}`);
       if (interruptAfter !== undefined && !interruptTimer) {
         interruptTimer = setTimeout(() => {
-          if (turnRunning) call("turn/interrupt", { threadId }).catch(breakAll);
+          if (turnRunning) call("turn/interrupt", { threadId }).catch(() => {}); // an error: the turn just ended
         }, interruptAfter);
       }
     }
@@ -190,6 +209,7 @@ function notification(method, p) {
   } else if (method === "usage/updated") cost = p.totalCostUsd;
   else if (method === "turn/completed") {
     turnRunning = false;
+    clearTimeout(interruptTimer); // the timer id stays set, so it fires at most once per run
     turnWaiter?.resolve(p.turn);
   }
 }
@@ -203,6 +223,9 @@ try {
   for (const text of prompts) {
     line(`> ${text}`);
     const turn = new Promise((resolve, reject) => (turnWaiter = { resolve, reject }));
+    // Created before turn/start, because the response and turn/completed can arrive in one
+    // chunk. If turn/start fails, nobody awaits this promise: keep that from being unhandled.
+    turn.catch(() => {});
     await call("turn/start", { threadId, text });
     const result = await turn;
     turns++;
@@ -220,18 +243,14 @@ try {
 }
 clearTimeout(interruptTimer);
 
-// Closing stdin ends the server. If it does not leave in 5 seconds, kill it.
-closing = true;
-server.stdin.end();
-const killer = setTimeout(() => server.kill("SIGTERM"), 5000);
+stopServer();
 await closed;
-clearTimeout(killer);
 answers?.return?.();
 process.stdin.pause();
 
 if (process.exitCode !== 1) {
   line(
-    `turns: ${turns} | items: started ${started}, completed ${completed} | cost: $${cost === null ? "?" : cost.toFixed(4)}`,
+    `turns: ${turns} | items: started ${started}, completed ${completed} | cost: $${cost == null ? "?" : cost.toFixed(6)}`,
   );
   process.exitCode = ok ? 0 : 1;
 }
