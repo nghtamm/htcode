@@ -136,8 +136,15 @@ function write(text) {
 function line(text) {
   write((midLine ? "\n" : "") + text + "\n");
 }
+// JSON.stringify leaves DEL, text direction marks and zero-width characters as they are. They could
+// make the terminal show something other than what will run, so they are printed as codes.
+const visible = (value) =>
+  JSON.stringify(value).replace(
+    /[\p{Cc}\p{Cf}\u2028\u2029]/gu,
+    (c) => `\\u{${c.codePointAt(0).toString(16)}}`,
+  );
 const short = (value) => {
-  const s = JSON.stringify(value);
+  const s = visible(value);
   return s.length > 120 ? s.slice(0, 117) + "..." : s;
 };
 
@@ -159,7 +166,7 @@ async function approve(id, { tool, input }) {
   let accepted = yes;
   if (!yes) {
     // The whole input, not short(): a cut-off command could hide the part that matters.
-    const answer = await ask(`approve ${tool} ${JSON.stringify(input)}? [y/N] `);
+    const answer = await ask(`approve ${tool} ${visible(input)}? [y/N] `);
     accepted = ["y", "yes"].includes(answer?.trim().toLowerCase());
   }
   // Anything but "accept" is a decline.

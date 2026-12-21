@@ -159,6 +159,27 @@ describe("interrupt marker", () => {
     ]);
   });
 
+  it("keeps the history valid over two interrupted turns, each in its last request", async () => {
+    const thread = createThreadState(process.cwd());
+    for (const [id, prompt] of [
+      ["a", "one"],
+      ["b", "two"],
+    ] as const) {
+      const ac = new AbortController();
+      const { provider } = scripted([fakeMessage([toolUse(id, "w1")], "tool_use")]);
+      const r = await run(provider, { thread, prompt, signal: ac.signal, maxTurns: 1 }, [
+        writeTool("w1", () => ac.abort()),
+      ]);
+      expect(r.stopReason).toBe("interrupted");
+    }
+    expect(thread.messages.map((m) => m.role).join(" ")).toBe(
+      "user assistant user user user assistant user user",
+    );
+    expect(thread.messages[3]).toEqual(MARKER);
+    expect(thread.messages[7]).toEqual(MARKER);
+    expect(findUnpairedToolUses(thread.messages)).toEqual([]);
+  });
+
   it("is not added when the signal was aborted before the prompt", async () => {
     const thread = createThreadState(process.cwd());
     const r = await run(scripted([]).provider, { thread, signal: AbortSignal.abort() });

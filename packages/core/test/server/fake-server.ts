@@ -45,7 +45,8 @@ const provider = providerFrom(async (req) => {
   }
   if (scenario === "long-bash") {
     if (n > 0) return fakeMessage([text("after the long command")], "end_turn");
-    const command = `echo ${"x".repeat(300)} && echo ${marker}`;
+    // A newline, a DEL and a right-to-left override: none of them may reach the terminal raw.
+    const command = `echo ${"x".repeat(300)}\n\u007f\u202e echo ${marker}`;
     return fakeMessage([toolUse("t1", "bash", { command })], "tool_use");
   }
   // "fix": read, edit, run the tests, then answer

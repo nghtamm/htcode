@@ -138,7 +138,8 @@ describe("examples/drive-agent.mjs", () => {
     expect(r.code).toBe(0);
     const question = r.stdout.split("\n").find((l) => l.startsWith("approve bash"))!;
     expect(question.length).toBeGreaterThan(300);
-    expect(question).toContain(`${marker}`);
+    expect(question).toContain(marker);
+    expect(question).toContain("\\n\\u{7f}\\u{202e} echo");
     expect(r.stdout).toContain("declined");
   });
 
