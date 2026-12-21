@@ -17,6 +17,10 @@ Vì sao JSONL qua stdio: không cần mở cổng mạng, không cần thư vi�
 - `packages/protocol/src/types.ts:49`: `ClientRequests` (method -> params và result), `:83` `ServerRequests` (`item/requestApproval`), `:88` `NotificationParams`.
 - `packages/protocol/src/codec.ts:17`: `encodeMessage` (escape U+2028/U+2029); `:25` `LineSplitter` (chỉ cắt ở `\n`, bỏ `\r` cuối dòng).
 - `packages/protocol/src/codec.ts:128`: `parseClientMessage`, ranh giới tin cậy: không ném lỗi, trả object mới chỉ có field đã biết; `:79` kiểm tra params của `thread/start`.
+- `packages/core/src/server/server.ts:81`: `createServer` giữ các thread, mỗi thread một turn đang chạy; `:158` `runTurn` gọi `runAgent` và đổi kết quả thành `turn/completed` (bảng đổi stop reason ở `:61`, ví dụ `max_turns` thành `max_requests`); `:273` `handleLine` không bao giờ ném lỗi.
+- `packages/core/src/server/server.ts:218`: `approvalFor` gửi `item/requestApproval` với id riêng (`approval_1`...) và chờ; `:248` `answerApproval` chỉ nhận `decision === "accept"`, mọi thứ khác (lỗi, kiểu lạ, id lạ) là từ chối hoặc bị bỏ qua; `:297` `shutdown` hủy mọi turn, chờ tối đa 2 giây.
+- `packages/core/src/server/translate.ts:16`: `createTranslator` đổi `AgentEvent` thành `item/*` (`:64` khối text mở ở delta đầu, đóng ở `assistant_text`); `:102` `close` đóng mọi item còn mở khi turn lỗi hoặc bị ngắt.
+- `packages/core/src/server/stdio.ts:10`: `runStdioServer` nối stdin/stdout với server; stdin kết thúc hoặc stdout lỗi (EPIPE) nghĩa là client đã đi (`:44`). `server/main.ts:10` chuyển `console.log` sang stderr.
 
 ## Tài liệu gốc
 

@@ -1,3 +1,10 @@
+import {
+  DEFAULT_EFFORT,
+  DEFAULT_MAX_COST_USD,
+  DEFAULT_MAX_TURNS,
+  DEFAULT_MODEL,
+} from "../agent/defaults.js";
+
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface CliOptions {
@@ -14,10 +21,10 @@ const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
 export function parseArgs(argv: string[]): CliOptions | { error: string } {
   let cwd = process.cwd();
-  let model = "claude-haiku-5-5";
-  let effort: Effort = "low";
-  let maxTurns = 25;
-  let maxCostUsd = 0.2;
+  let model: string = DEFAULT_MODEL;
+  let effort: Effort = DEFAULT_EFFORT;
+  let maxTurns: number = DEFAULT_MAX_TURNS;
+  let maxCostUsd: number = DEFAULT_MAX_COST_USD;
   let debug = false;
   const rest: string[] = [];
 

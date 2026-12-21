@@ -9,7 +9,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p packages/providers && tsc --noEmit -p packages/protocol && tsc --noEmit -p packages/core && tsc --noEmit -p .",
     "format": "prettier --write .",
-    "htcode": "tsx packages/core/src/cli/main.ts"
+    "htcode": "tsx packages/core/src/cli/main.ts",
+    "htcode:server": "tsx packages/core/src/server/main.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

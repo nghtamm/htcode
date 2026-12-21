@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@htcode/protocol": "workspace:*",
     "@htcode/providers": "workspace:*"
   }
 }

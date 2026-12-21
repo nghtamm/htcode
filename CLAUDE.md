@@ -8,7 +8,7 @@ pnpm monorepo, TypeScript, ESM (NodeNext, imports end in `.js`).
 
 - `packages/providers`: model adapters (Anthropic Messages API).
 - `packages/protocol`: JSONL wire types (thread/turn/item) and codec, no dependencies.
-- `packages/core`: agent core (loop, tools, permissions...), CLI `src/cli/main.ts`.
+- `packages/core`: agent core (loop, tools, permissions...), CLI `src/cli/main.ts`, JSONL stdio server `src/server/main.ts`.
 - `docs/learn/`: learning notebook (Vietnamese). `.claude/`: hooks, `reviewer` agent, skills `teach-concept` and `merge-module`.
 
 ## Current milestone: M3 (streaming, JSONL protocol: thread/turn/item, approval request)
@@ -20,6 +20,7 @@ Plans: `docs/superpowers/plans/`. Do nothing outside the current milestone.
 - `pnpm test`: run all tests (vitest).
 - `pnpm typecheck`: tsc per package.
 - `pnpm htcode "<prompt>"`: run the agent from the CLI.
+- `pnpm htcode:server`: run the agent as a JSONL server on stdin/stdout.
 
 ## Rules
 

@@ -25,6 +25,9 @@ importers:
 
   packages/core:
     dependencies:
+      "@htcode/protocol":
+        specifier: workspace:*
+        version: link:../protocol
       "@htcode/providers":
         specifier: workspace:*
         version: link:../providers

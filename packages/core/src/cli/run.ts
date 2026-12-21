@@ -1,9 +1,8 @@
 import type { ModelProvider } from "@htcode/providers";
 import type { AgentEvent, RunAgentOptions, StopReason } from "../agent/loop.js";
+import { MAX_TOKENS } from "../agent/defaults.js";
 import { defaultTools } from "../tools/registry.js";
 import type { CliOptions } from "./args.js";
-
-const MAX_TOKENS = 16000;
 
 /** Process exit code for a finished run: 0 only when the model ended its turn. */
 export function exitCodeFor(stopReason: StopReason): 0 | 1 {
