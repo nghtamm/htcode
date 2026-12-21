@@ -1,5 +1,7 @@
 import type { ModelProvider } from "@htcode/providers";
+import { execSync } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { bashTool } from "../../src/tools/bash.js";
 import { createServer } from "../../src/server/server.js";
 import type { Tool } from "../../src/tools/types.js";
 import { fakeMessage, text, toolUse } from "../agent/helpers.js";
@@ -12,7 +14,10 @@ import {
   type Step,
 } from "./helpers.js";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function harness(provider: ModelProvider, tools: Tool[] = [], write?: (line: string) => void) {
   const lines: Msg[] = [];
@@ -237,6 +242,7 @@ describe("createServer", () => {
     expect(code(h.call("turn/interrupt", { threadId: "nope" }))).toBe(-32602);
     expect(code(h.call("turn/interrupt", { threadId }))).toBe(-32000);
     expect(code(h.call("thread/start", { cwd: "/definitely/not/here" }))).toBe(-32602);
+    expect(code(h.call("thread/start", { cwd: "/tmp/bad\u0000dir" }))).toBe(-32602);
     expect(code(h.call("thread/start", { cwd: process.cwd(), model: "no-price" }))).toBe(-32602);
   });
 
@@ -344,5 +350,58 @@ describe("createServer", () => {
     expect(h.lines.length).toBe(count);
     expect(tool.execute).not.toHaveBeenCalled();
     await h.server.shutdown(); // runs once, a second call is harmless
+  });
+
+  it("gives up waiting for a turn that ignores the abort after 2 s", async () => {
+    vi.useFakeTimers();
+    const stuck: Step = async function* () {
+      yield {
+        type: "message_start",
+        model: "m",
+        usage: { input_tokens: 1, output_tokens: 0 } as never,
+      };
+      await new Promise<void>(() => {}); // never settles, ignores the abort
+    };
+    const h = harness(scriptedProvider([stuck]));
+    const threadId = await h.startThread();
+    h.call("turn/start", { threadId, text: "x" });
+    let done = false;
+    void h.server.shutdown().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("kills running bash commands on shutdown", async () => {
+    const marker = "sleep 47.123";
+    const alive = (): boolean => {
+      try {
+        execSync(`pgrep -f "[s]leep 47.123"`, { stdio: "ignore" });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    try {
+      const h = harness(
+        scriptedProvider([
+          fakeMessage([toolUse("toolu_b", "bash", { command: marker })], "tool_use"),
+        ]),
+        [bashTool],
+      );
+      const threadId = await h.startThread({ approvalPolicy: "never" });
+      h.call("turn/start", { threadId, text: "run" });
+      await vi.waitFor(() => expect(alive()).toBe(true));
+      await h.server.shutdown();
+      await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 5000 });
+    } finally {
+      try {
+        execSync(`pkill -9 -f "[s]leep 47.123"`, { stdio: "ignore" });
+      } catch {
+        // nothing to kill
+      }
+    }
   });
 });

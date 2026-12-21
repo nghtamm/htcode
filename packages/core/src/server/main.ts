@@ -1,3 +1,4 @@
+import "./console-to-stderr.js";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAnthropicProvider, type ModelProvider } from "@htcode/providers";
@@ -5,11 +6,6 @@ import { withDebugLog } from "../debug-log.js";
 import { loadApiKey, MISSING_KEY_MESSAGE } from "../env.js";
 import { exitOnSignals } from "../signals.js";
 import { runStdioServer } from "./stdio.js";
-
-// stdout carries protocol lines only: anything that prints with console.log goes to stderr.
-console.log = console.error;
-console.info = console.error;
-console.debug = console.error;
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 

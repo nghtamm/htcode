@@ -33,7 +33,7 @@ import { createThreadState, type ThreadState } from "../agent/thread-state.js";
 import { describeError } from "../errors.js";
 import { killAllBashGroups } from "../tools/bash.js";
 import { defaultTools } from "../tools/registry.js";
-import type { Tool } from "../tools/types.js";
+import { asObject, type Tool } from "../tools/types.js";
 import { createTranslator, type NotifyFn } from "./translate.js";
 
 const ERR_INTERNAL = -32603;
@@ -70,8 +70,13 @@ const STOP_REASONS: Record<
   other: "other",
 };
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
+/** statSync can throw (NUL byte, EACCES, ENAMETOOLONG): all of those mean "not usable". */
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  } catch {
+    return false;
+  }
 }
 
 function report(what: string, e: unknown): void {
@@ -116,7 +121,7 @@ export function createServer(opts: {
     p: Extract<ClientRequest, { method: "thread/start" }>["params"],
   ): void {
     const cwd = resolve(p.cwd);
-    if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
+    if (!isDirectory(cwd)) {
       return reject(id, ERR_INVALID_PARAMS, `cwd is not a directory: ${p.cwd}`);
     }
     const model = p.model ?? DEFAULT_MODEL;
@@ -251,11 +256,11 @@ export function createServer(opts: {
     if (!entry) return; // unknown, already answered or removed by an interrupt: ignored
     pending.delete(id);
     entry.cleanup();
-    const result = msg.error === undefined ? msg.result : undefined;
-    if (isObject(result) && result.decision === "accept") entry.resolve({ decision: "accept" });
+    const result = msg.error === undefined ? asObject(msg.result) : null;
+    if (result?.decision === "accept") entry.resolve({ decision: "accept" });
     else {
-      const reason =
-        isObject(result) && typeof result.reason === "string" ? result.reason : undefined;
+      const given = result?.reason;
+      const reason = typeof given === "string" ? given : undefined;
       entry.resolve(
         reason === undefined ? { decision: "decline" } : { decision: "decline", reason },
       );
