@@ -29,6 +29,24 @@ export function formatEvent(e: AgentEvent): string {
   }
 }
 
+/**
+ * Returns the listener that prints events to `out`. Text deltas are written without a newline,
+ * so any other event first ends the partial line (a stream can fail mid-text).
+ */
+export function createEventPrinter(out: { write(s: string): unknown }): (e: AgentEvent) => void {
+  let partialLine = false;
+  return (e) => {
+    if (e.type === "text_delta") {
+      out.write(formatEvent(e));
+      partialLine = true;
+      return;
+    }
+    if (partialLine && e.type !== "assistant_text") out.write("\n");
+    partialLine = false;
+    out.write(`${formatEvent(e)}\n`);
+  };
+}
+
 /** "grep#917835": tool name and the id tail, so parallel results can be matched to their call. */
 function toolLabel(e: { name: string; id: string }): string {
   return `${e.name}#${e.id.slice(-SHORT_ID_CHARS)}`;

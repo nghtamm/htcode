@@ -36,18 +36,27 @@ export function withDebugLog(
   return {
     async *stream(req, opts) {
       let message: MessagesResponse | undefined;
+      // One file per request: the entry is chosen where the stream ends, however it ends.
+      let entry: object | undefined;
       try {
         for await (const ev of inner.stream(req, opts)) {
           if (ev.type === "message") message = ev.message;
           yield ev;
         }
+        entry = message
+          ? { request: req, response: message }
+          : { request: req, error: { message: "stream ended without a message" } };
       } catch (e) {
         // M1 shape {status, errorType, message}; undefined fields drop out of the JSON.
-        const { status, errorType, message } = describeError(e);
-        await log({ request: req, error: { status, errorType, message } });
+        const { status, errorType, message: text } = describeError(e);
+        entry = { request: req, error: { status, errorType, message: text } };
         throw e;
+      } finally {
+        // Still unset when the consumer stopped iterating early (generator return).
+        await log(
+          entry ?? { request: req, error: { message: "consumer stopped before the stream ended" } },
+        );
       }
-      await log({ request: req, response: message });
     },
   };
 }

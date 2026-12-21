@@ -6,7 +6,13 @@ import { runAgent } from "../agent/loop.js";
 import { killAllBashGroups } from "../tools/bash.js";
 import { parseArgs } from "./args.js";
 import { withDebugLog } from "./debug-log.js";
-import { formatError, formatEvent, formatSummary, turnTokens, type TurnTokens } from "./print.js";
+import {
+  createEventPrinter,
+  formatError,
+  formatSummary,
+  turnTokens,
+  type TurnTokens,
+} from "./print.js";
 import { agentOptions, exitCodeFor } from "./run.js";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -38,13 +44,12 @@ async function main(): Promise<void> {
   let provider: ModelProvider = createAnthropicProvider({ apiKey });
   if (args.debug) provider = withDebugLog(provider, join(repoRoot, ".htcode", "debug"));
 
+  const print = createEventPrinter(process.stdout);
   const perTurn: TurnTokens[] = [];
   const result = await runAgent(
     agentOptions(args, cwd, provider, (e) => {
       if (e.type === "turn_usage") perTurn.push(turnTokens(e.usage));
-      // Deltas are written as they arrive, without a newline; assistant_text then prints only the newline.
-      if (e.type === "text_delta") process.stdout.write(formatEvent(e));
-      else console.log(formatEvent(e));
+      print(e);
     }),
   );
 

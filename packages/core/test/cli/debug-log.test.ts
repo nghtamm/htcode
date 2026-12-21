@@ -130,4 +130,24 @@ describe("withDebugLog", () => {
       { request: req, error: { errorType: "overloaded_error", message: "Overloaded" } },
     ]);
   });
+
+  it("logs {request, error} when the stream ends without a message event", async () => {
+    const dir = tmp();
+    await drain(withDebugLog(scripted([{ type: "text_delta", index: 0, text: "Hi" }]), dir));
+    expect(readAll(dir)).toEqual([
+      { request: req, error: { message: "stream ended without a message" } },
+    ]);
+  });
+
+  it("logs one entry when the consumer stops iterating early", async () => {
+    const dir = tmp();
+    const provider = withDebugLog(
+      scripted([{ type: "text_delta", index: 0, text: "Hi" }, ...done]),
+      dir,
+    );
+    for await (const e of provider.stream(req)) if (e.type === "text_delta") break;
+    expect(readAll(dir)).toEqual([
+      { request: req, error: { message: "consumer stopped before the stream ended" } },
+    ]);
+  });
 });

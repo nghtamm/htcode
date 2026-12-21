@@ -553,10 +553,11 @@ describe("streaming", () => {
 
     /** Streams message_start and one delta, then throws; records the requests it received. */
     function failing(startUsage: Parameters<typeof resp>[2] = {}) {
+      // Not cloned: the live history array is inspected after the run has failed.
       const requests: MessagesRequest[] = [];
       const provider: ModelProvider = {
         async *stream(req): AsyncGenerator<ModelStreamEvent> {
-          requests.push(structuredClone(req));
+          requests.push(req);
           yield { type: "message_start", model: "m", usage: resp([], null, startUsage).usage };
           yield { type: "text_delta", index: 0, text: "par" };
           throw boom;

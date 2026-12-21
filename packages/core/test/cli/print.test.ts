@@ -5,8 +5,14 @@ import {
   createAnthropicProvider,
   type Usage,
 } from "@htcode/providers";
-import type { AgentResult } from "../../src/agent/loop.js";
-import { formatError, formatEvent, formatSummary, turnTokens } from "../../src/cli/print.js";
+import type { AgentEvent, AgentResult } from "../../src/agent/loop.js";
+import {
+  createEventPrinter,
+  formatError,
+  formatEvent,
+  formatSummary,
+  turnTokens,
+} from "../../src/cli/print.js";
 
 describe("formatError", () => {
   it("formats API errors with the status once, the error type and the api message", () => {
@@ -74,6 +80,44 @@ describe("streamed text", () => {
   it("prints a delta as its text and assistant_text as an empty line end", () => {
     expect(formatEvent({ type: "text_delta", index: 0, text: "Hel" })).toBe("Hel");
     expect(formatEvent({ type: "assistant_text", index: 0, text: "Hello" })).toBe("");
+  });
+});
+
+describe("createEventPrinter", () => {
+  function printed(events: AgentEvent[]): string {
+    let out = "";
+    const print = createEventPrinter({ write: (s: string) => (out += s) });
+    for (const e of events) print(e);
+    return out;
+  }
+  const delta = (text: string): AgentEvent => ({ type: "text_delta", index: 0, text });
+  const usage = {
+    type: "turn_usage",
+    turn: 1,
+    model: "m",
+    requestedModel: "m",
+    usage: { input_tokens: 1, output_tokens: 0 } as Usage,
+    costUsd: null,
+    totalCostUsd: null,
+  } as const;
+
+  it("prints streamed text once and ends the line on assistant_text", () => {
+    const out = printed([
+      delta("Hel"),
+      delta("lo"),
+      { type: "assistant_text", index: 0, text: "Hello" },
+    ]);
+    expect(out).toBe("Hello\n");
+  });
+
+  it("ends a partial line before the next event when the stream failed after some text", () => {
+    const out = printed([delta("par"), { ...usage, incomplete: true }]);
+    expect(out.startsWith("par\n[turn 1 m]")).toBe(true);
+    expect(out.endsWith("\n")).toBe(true);
+  });
+
+  it("adds no blank line when no text was written", () => {
+    expect(printed([{ ...usage, incomplete: false }]).startsWith("[turn 1 m]")).toBe(true);
   });
 });
 

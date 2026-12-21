@@ -30,19 +30,14 @@ export function createAnthropicProvider(opts: AnthropicProviderOptions): ModelPr
       o?: { signal?: AbortSignal },
     ): AsyncGenerator<ModelStreamEvent> {
       const stream = client.messages.stream(req, { signal: o?.signal });
-      try {
-        for await (const e of stream) {
-          if (e.type === "message_start") {
-            yield { type: "message_start", model: e.message.model, usage: e.message.usage };
-          } else if (e.type === "content_block_delta" && e.delta.type === "text_delta") {
-            yield { type: "text_delta", index: e.index, text: e.delta.text };
-          }
+      for await (const e of stream) {
+        if (e.type === "message_start") {
+          yield { type: "message_start", model: e.message.model, usage: e.message.usage };
+        } else if (e.type === "content_block_delta" && e.delta.type === "text_delta") {
+          yield { type: "text_delta", index: e.index, text: e.delta.text };
         }
-        yield { type: "message", message: await stream.finalMessage() };
-      } finally {
-        // Closes the HTTP request when the consumer stops early or the stream fails.
-        stream.abort();
       }
+      yield { type: "message", message: await stream.finalMessage() };
     },
   };
 }
