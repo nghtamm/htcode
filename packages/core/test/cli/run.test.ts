@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { runAgent } from "../../src/agent/loop.js";
 import { parseArgs } from "../../src/cli/args.js";
 import { agentOptions, exitCodeFor } from "../../src/cli/run.js";
-import { fakeMessage, toolUse } from "../agent/helpers.js";
+import { fakeMessage, providerFrom, toolUse } from "../agent/helpers.js";
 
 describe("exitCodeFor", () => {
   it("is 0 only on end_turn", () => {
@@ -19,8 +19,8 @@ describe("agentOptions", () => {
   if ("error" in args) throw new Error(args.error);
 
   it("passes every parsed flag to runAgent", () => {
-    const createMessage = async () => fakeMessage([], "end_turn");
-    const opts = agentOptions(args, "/tmp/project", createMessage, () => {});
+    const provider = providerFrom(async () => fakeMessage([], "end_turn"));
+    const opts = agentOptions(args, "/tmp/project", provider, () => {});
     expect(opts).toMatchObject({
       cwd: "/tmp/project",
       prompt: "go",
@@ -30,7 +30,7 @@ describe("agentOptions", () => {
       maxCostUsd: 0.15,
       maxTokens: 16000,
     });
-    expect(opts.createMessage).toBe(createMessage);
+    expect(opts.provider).toBe(provider);
     expect(opts.tools.map((t) => t.definition.name)).toContain("bash");
   });
 
@@ -44,7 +44,9 @@ describe("agentOptions", () => {
         output_tokens: 200_000,
       });
     };
-    const r = await runAgent(agentOptions(args, process.cwd(), createMessage, () => {}));
+    const r = await runAgent(
+      agentOptions(args, process.cwd(), providerFrom(createMessage), () => {}),
+    );
     expect(r.stopReason).toBe("max_cost");
     expect(exitCodeFor(r.stopReason)).toBe(1);
     expect(requests).toHaveLength(2);

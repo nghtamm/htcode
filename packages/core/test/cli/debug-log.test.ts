@@ -4,15 +4,35 @@ import { join } from "node:path";
 import {
   APIError,
   APIUserAbortError,
-  createAnthropicSender,
+  createAnthropicProvider,
   type MessagesRequest,
   type MessagesResponse,
+  type ModelProvider,
+  type ModelStreamEvent,
 } from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
 import { withDebugLog } from "../../src/cli/debug-log.js";
 
 const req = { model: "m", max_tokens: 1, messages: [] } as unknown as MessagesRequest;
 const res = { id: "msg_1", content: [] } as unknown as MessagesResponse;
+
+/** A provider that yields `events` and then throws `error` if given. */
+function scripted(events: ModelStreamEvent[], error?: unknown): ModelProvider {
+  return {
+    async *stream() {
+      yield* events;
+      if (error !== undefined) throw error;
+    },
+  };
+}
+
+const done: ModelStreamEvent[] = [{ type: "message", message: res }];
+
+async function drain(p: ModelProvider): Promise<ModelStreamEvent[]> {
+  const out: ModelStreamEvent[] = [];
+  for await (const e of p.stream(req)) out.push(e);
+  return out;
+}
 
 function tmp(): string {
   return join(mkdtempSync(join(tmpdir(), "htcode-dbg-")), "nested", "debug");
@@ -27,8 +47,8 @@ function readAll(dir: string): unknown[] {
 describe("withDebugLog", () => {
   it("writes {request, response} on success", async () => {
     const dir = tmp();
-    const send = withDebugLog(async () => res, dir);
-    expect(await send(req)).toBe(res);
+    const events = await drain(withDebugLog(scripted(done), dir));
+    expect(events).toEqual(done);
     expect(readAll(dir)).toEqual([{ request: req, response: res }]);
   });
 
@@ -36,10 +56,7 @@ describe("withDebugLog", () => {
     const dir = tmp();
     const body = { type: "error", error: { type: "rate_limit_error", message: "slow down" } };
     const err = APIError.generate(429, body, undefined, new Headers());
-    const send = withDebugLog(async () => {
-      throw err;
-    }, dir);
-    await expect(send(req)).rejects.toBe(err);
+    await expect(drain(withDebugLog(scripted([], err), dir))).rejects.toBe(err);
     expect(readAll(dir)).toEqual([
       {
         request: req,
@@ -50,15 +67,14 @@ describe("withDebugLog", () => {
 
   it("logs connection errors as network_error with the cause code", async () => {
     const dir = tmp();
-    const sender = createAnthropicSender({
+    const provider = createAnthropicProvider({
       apiKey: "k",
       maxRetries: 0,
       fetch: (async () => {
         throw Object.assign(new Error("getaddrinfo failed"), { code: "ENOTFOUND" });
       }) as unknown as typeof fetch,
     });
-    const send = withDebugLog(sender, dir);
-    await expect(send(req)).rejects.toBeInstanceOf(APIError);
+    await expect(drain(withDebugLog(provider, dir))).rejects.toBeInstanceOf(APIError);
     expect(readAll(dir)).toEqual([
       {
         request: req,
@@ -74,10 +90,7 @@ describe("withDebugLog", () => {
   it("logs an aborted request as aborted, not as a network error", async () => {
     const dir = tmp();
     const err = new APIUserAbortError();
-    const send = withDebugLog(async () => {
-      throw err;
-    }, dir);
-    await expect(send(req)).rejects.toBe(err);
+    await expect(drain(withDebugLog(scripted([], err), dir))).rejects.toBe(err);
     expect(readAll(dir)).toEqual([
       { request: req, error: { status: 0, errorType: "aborted", message: "Request aborted." } },
     ]);
@@ -85,16 +98,36 @@ describe("withDebugLog", () => {
 
   it("does not throw and warns once when the write fails", async () => {
     const warn = vi.fn();
-    const send = withDebugLog(
-      async () => res,
+    const provider = withDebugLog(
+      scripted(done),
       tmp(),
       async () => {
         throw new Error("disk full");
       },
       warn,
     );
-    expect(await send(req)).toBe(res);
+    expect(await drain(provider)).toEqual(done);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith("debug log write failed: disk full");
+  });
+
+  it("logs {request, error} when the stream fails after some deltas", async () => {
+    const dir = tmp();
+    const body = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } };
+    const err = new APIError(undefined, body, undefined, new Headers(), "overloaded_error");
+    const seen: ModelStreamEvent["type"][] = [];
+    const provider = withDebugLog(
+      scripted([{ type: "text_delta", index: 0, text: "Hi" }], err),
+      dir,
+    );
+    await expect(
+      (async () => {
+        for await (const e of provider.stream(req)) seen.push(e.type);
+      })(),
+    ).rejects.toBe(err);
+    expect(seen).toEqual(["text_delta"]);
+    expect(readAll(dir)).toEqual([
+      { request: req, error: { errorType: "overloaded_error", message: "Overloaded" } },
+    ]);
   });
 });

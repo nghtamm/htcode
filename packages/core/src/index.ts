@@ -8,12 +8,6 @@ export { globTool } from "./tools/glob.js";
 export { grepTool } from "./tools/grep.js";
 export { createToolRegistry, defaultTools } from "./tools/registry.js";
 export { runAgent } from "./agent/loop.js";
-export type {
-  AgentEvent,
-  AgentResult,
-  CreateMessageFn,
-  RunAgentOptions,
-  StopReason,
-} from "./agent/loop.js";
+export type { AgentEvent, AgentResult, RunAgentOptions, StopReason } from "./agent/loop.js";
 export { closeDanglingToolUses, findUnpairedToolUses } from "./agent/tool-pairing.js";
 export { buildSystemPrompt } from "./agent/system-prompt.js";

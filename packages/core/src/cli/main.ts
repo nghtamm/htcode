@@ -1,8 +1,8 @@
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createAnthropicSender } from "@htcode/providers";
-import { runAgent, type CreateMessageFn } from "../agent/loop.js";
+import { createAnthropicProvider, type ModelProvider } from "@htcode/providers";
+import { runAgent } from "../agent/loop.js";
 import { killAllBashGroups } from "../tools/bash.js";
 import { parseArgs } from "./args.js";
 import { withDebugLog } from "./debug-log.js";
@@ -35,14 +35,16 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  let send: CreateMessageFn = createAnthropicSender({ apiKey });
-  if (args.debug) send = withDebugLog(send, join(repoRoot, ".htcode", "debug"));
+  let provider: ModelProvider = createAnthropicProvider({ apiKey });
+  if (args.debug) provider = withDebugLog(provider, join(repoRoot, ".htcode", "debug"));
 
   const perTurn: TurnTokens[] = [];
   const result = await runAgent(
-    agentOptions(args, cwd, send, (e) => {
+    agentOptions(args, cwd, provider, (e) => {
       if (e.type === "turn_usage") perTurn.push(turnTokens(e.usage));
-      console.log(formatEvent(e));
+      // Deltas are written as they arrive, without a newline; assistant_text then prints only the newline.
+      if (e.type === "text_delta") process.stdout.write(formatEvent(e));
+      else console.log(formatEvent(e));
     }),
   );
 

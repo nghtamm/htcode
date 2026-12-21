@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { APIError, APIUserAbortError, createAnthropicSender, type Usage } from "@htcode/providers";
+import {
+  APIError,
+  APIUserAbortError,
+  createAnthropicProvider,
+  type Usage,
+} from "@htcode/providers";
 import type { AgentResult } from "../../src/agent/loop.js";
 import { formatError, formatEvent, formatSummary, turnTokens } from "../../src/cli/print.js";
 
@@ -22,18 +27,27 @@ describe("formatError", () => {
   });
 
   it("formats connection errors without an http status and keeps the cause code", async () => {
-    const send = createAnthropicSender({
+    const provider = createAnthropicProvider({
       apiKey: "k",
       maxRetries: 0,
       fetch: (async () => {
         throw Object.assign(new Error("getaddrinfo failed"), { code: "ENOTFOUND" });
       }) as unknown as typeof fetch,
     });
-    const err = await send({ model: "m", max_tokens: 1, messages: [] }).catch((e) => e);
+    const err = await (async () => {
+      for await (const _ of provider.stream({ model: "m", max_tokens: 1, messages: [] }));
+    })().catch((e) => e);
     expect(err).toBeInstanceOf(APIError);
     expect(formatError(err)).toBe(
       "Connection error: Connection to api.anthropic.com failed: ENOTFOUND",
     );
+  });
+
+  it("prints a mid-stream error without 'API error 0'", () => {
+    // An SSE error event has no HTTP status: the response itself was 200.
+    const body = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } };
+    const err = new APIError(undefined, body, undefined, new Headers(), "overloaded_error");
+    expect(formatError(err)).toBe("API error overloaded_error: Overloaded");
   });
 
   it("formats other errors without a stack", () => {
@@ -53,6 +67,13 @@ describe("formatEvent", () => {
     });
     expect(line).not.toContain("\n");
     expect(line.length).toBeLessThan(200);
+  });
+});
+
+describe("streamed text", () => {
+  it("prints a delta as its text and assistant_text as an empty line end", () => {
+    expect(formatEvent({ type: "text_delta", index: 0, text: "Hel" })).toBe("Hel");
+    expect(formatEvent({ type: "assistant_text", index: 0, text: "Hello" })).toBe("");
   });
 });
 
@@ -106,6 +127,7 @@ describe("turn_usage", () => {
         usage,
         costUsd: 0.000123,
         totalCostUsd: 0.000456,
+        incomplete: false,
       }),
     ).toBe(
       "[turn 2 claude-haiku-5-5] in=10 cache_read=30 cache_write=40 out=20 $0.000123 (total $0.000456)",
@@ -122,10 +144,26 @@ describe("turn_usage", () => {
         usage,
         costUsd: null,
         totalCostUsd: null,
+        incomplete: false,
       }),
     ).toBe(
       "[turn 3 claude-haiku-5-5->claude-haiku-5-5-20261101] in=10 cache_read=30 cache_write=40 out=20 $? (total $?)",
     );
+  });
+
+  it("marks a turn whose stream failed as a lower bound", () => {
+    const line = formatEvent({
+      type: "turn_usage",
+      turn: 1,
+      model: "m",
+      requestedModel: "m",
+      usage,
+      costUsd: null,
+      totalCostUsd: null,
+      incomplete: true,
+    });
+    expect(line).toContain("incomplete");
+    expect(line).toContain("lower bound");
   });
 
   it("formats an unknown cost as $?", () => {
@@ -138,6 +176,7 @@ describe("turn_usage", () => {
         usage,
         costUsd: null,
         totalCostUsd: null,
+        incomplete: false,
       }),
     ).toBe("[turn 1 m] in=10 cache_read=30 cache_write=40 out=20 $? (total $?)");
   });

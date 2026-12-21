@@ -3,8 +3,8 @@ import {
   hasPricing,
   pricedModels,
   type MessageParam,
-  type MessagesRequest,
   type MessagesResponse,
+  type ModelProvider,
   type ToolResultBlock,
   type ToolUseBlock,
   type Usage,
@@ -14,10 +14,11 @@ import type { Tool, ToolContext, ToolOutcome } from "../tools/types.js";
 import { buildSystemPrompt } from "./system-prompt.js";
 import { closeDanglingToolUses } from "./tool-pairing.js";
 
-export type CreateMessageFn = (req: MessagesRequest) => Promise<MessagesResponse>;
-
 export type AgentEvent =
-  | { type: "assistant_text"; text: string }
+  /** A piece of text as it streams in; `index` is the content block index. */
+  | { type: "text_delta"; index: number; text: string }
+  /** A complete text block, after its deltas. */
+  | { type: "assistant_text"; index: number; text: string }
   | { type: "tool_call"; id: string; name: string; input: unknown }
   | { type: "tool_result"; id: string; name: string; content: string; isError: boolean }
   | {
@@ -30,6 +31,8 @@ export type AgentEvent =
       usage: Usage;
       costUsd: number | null;
       totalCostUsd: number | null;
+      /** True when the stream ended early: usage counts only the input side, so cost is a lower bound. */
+      incomplete: boolean;
     };
 
 export type StopReason = "end_turn" | "max_turns" | "max_tokens" | "max_cost" | "refusal" | "other";
@@ -51,7 +54,7 @@ export interface AgentResult {
 }
 
 export interface RunAgentOptions {
-  createMessage: CreateMessageFn;
+  provider: ModelProvider;
   tools: Tool[];
   cwd: string;
   prompt: string;
@@ -110,44 +113,62 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     turns,
   });
 
-  let raw = "";
-  while (turns < opts.maxTurns) {
-    const response = await opts.createMessage({
-      model: opts.model,
-      max_tokens: opts.maxTokens,
-      system,
-      messages,
-      tools: registry.definitions,
-      output_config: { effort: opts.effort },
-      // Automatic prompt caching: the API marks the last cacheable block.
-      cache_control: { type: "ephemeral" },
-    });
-    turns++;
-    raw = response.stop_reason ?? "unknown";
-    totalUsage.input_tokens += response.usage.input_tokens;
-    totalUsage.output_tokens += response.usage.output_tokens;
-    totalUsage.cache_read_input_tokens += response.usage.cache_read_input_tokens ?? 0;
-    totalUsage.cache_creation_input_tokens += response.usage.cache_creation_input_tokens ?? 0;
-    const turnCost = costUsd(opts.model, response.usage);
+  const recordUsage = (model: string, usage: Usage, incomplete: boolean): void => {
+    totalUsage.input_tokens += usage.input_tokens;
+    totalUsage.output_tokens += usage.output_tokens;
+    totalUsage.cache_read_input_tokens += usage.cache_read_input_tokens ?? 0;
+    totalUsage.cache_creation_input_tokens += usage.cache_creation_input_tokens ?? 0;
+    const turnCost = costUsd(opts.model, usage);
     totalCostUsd = totalCostUsd === null || turnCost === null ? null : totalCostUsd + turnCost;
     safeEmit({
       type: "turn_usage",
       turn: turns,
-      model: response.model,
+      model,
       requestedModel: opts.model,
-      usage: response.usage,
+      usage,
       costUsd: turnCost,
       totalCostUsd,
+      incomplete,
     });
+  };
+
+  let raw = "";
+  while (turns < opts.maxTurns) {
+    turns++;
+    let started: { model: string; usage: Usage } | undefined;
+    let response: MessagesResponse | undefined;
+    try {
+      for await (const ev of opts.provider.stream({
+        model: opts.model,
+        max_tokens: opts.maxTokens,
+        system,
+        messages,
+        tools: registry.definitions,
+        output_config: { effort: opts.effort },
+        // Automatic prompt caching: the API marks the last cacheable block.
+        cache_control: { type: "ephemeral" },
+      })) {
+        if (ev.type === "message_start") started = { model: ev.model, usage: ev.usage };
+        else if (ev.type === "text_delta")
+          safeEmit({ type: "text_delta", index: ev.index, text: ev.text });
+        else response = ev.message;
+      }
+      if (!response) throw new Error("model stream ended without a message");
+    } catch (err) {
+      // A broken stream is not retried and its partial message is never appended: only the
+      // input tokens already announced by message_start are billed, so count them and rethrow.
+      if (started) recordUsage(started.model, started.usage, true);
+      throw err;
+    }
+    raw = response.stop_reason ?? "unknown";
+    recordUsage(response.model, response.usage, false);
 
     // Appended exactly as received: thinking blocks (with signature) and unknown types included.
     messages.push({ role: "assistant", content: response.content });
     finalText = textOf(response.content);
-    for (const block of response.content) {
-      if (block.type === "text") {
-        safeEmit({ type: "assistant_text", text: block.text });
-      }
-    }
+    response.content.forEach((block, index) => {
+      if (block.type === "text") safeEmit({ type: "assistant_text", index, text: block.text });
+    });
 
     if (raw === "end_turn" || raw === "stop_sequence") return finish("end_turn", raw);
     // Early stops: any tool_use in this response will never run, so answer it.

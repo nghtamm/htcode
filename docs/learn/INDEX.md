@@ -13,3 +13,4 @@ Mỗi concept AI/agent có một file trong thư mục này (khung: xem skill `t
 | 7   | Gọi tool song song              | parallel-tool-calls.md | M2  | 2026-12-15 |
 | 8   | Tool shell (bash)               | shell-tool.md          | M2  | 2026-12-15 |
 | 9   | Tìm kiếm kiểu agent (grep/glob) | agentic-search.md      | M2  | 2026-12-15 |
+| 10  | Streaming (SSE)                 | streaming.md           | M3  | 2026-12-21 |

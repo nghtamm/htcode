@@ -1,4 +1,5 @@
-import type { AgentEvent, CreateMessageFn, RunAgentOptions, StopReason } from "../agent/loop.js";
+import type { ModelProvider } from "@htcode/providers";
+import type { AgentEvent, RunAgentOptions, StopReason } from "../agent/loop.js";
 import { defaultTools } from "../tools/registry.js";
 import type { CliOptions } from "./args.js";
 
@@ -13,11 +14,11 @@ export function exitCodeFor(stopReason: StopReason): 0 | 1 {
 export function agentOptions(
   args: CliOptions,
   cwd: string,
-  createMessage: CreateMessageFn,
+  provider: ModelProvider,
   onEvent: (e: AgentEvent) => void,
 ): RunAgentOptions {
   return {
-    createMessage,
+    provider,
     tools: defaultTools(),
     cwd,
     prompt: args.prompt,

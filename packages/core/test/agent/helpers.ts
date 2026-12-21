@@ -1,4 +1,11 @@
-import type { MessagesResponse, ToolUseBlock, Usage } from "@htcode/providers";
+import type {
+  MessagesRequest,
+  MessagesResponse,
+  ModelProvider,
+  ModelStreamEvent,
+  ToolUseBlock,
+  Usage,
+} from "@htcode/providers";
 
 type Content = MessagesResponse["content"];
 type TextBlock = Extract<Content[number], { type: "text" }>;
@@ -40,6 +47,22 @@ export function fakeMessage(
       service_tier: null,
       speed: null,
       ...usage,
+    },
+  };
+}
+
+/** A provider that answers each request with fn: message_start, one text_delta per text block, message. */
+export function providerFrom(
+  fn: (req: MessagesRequest) => Promise<MessagesResponse>,
+): ModelProvider {
+  return {
+    async *stream(req): AsyncGenerator<ModelStreamEvent> {
+      const message = await fn(req);
+      yield { type: "message_start", model: message.model, usage: message.usage };
+      for (const [index, block] of message.content.entries()) {
+        if (block.type === "text") yield { type: "text_delta", index, text: block.text };
+      }
+      yield { type: "message", message };
     },
   };
 }

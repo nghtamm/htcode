@@ -10,13 +10,13 @@ export function connectionErrorMessage(e: Error): string {
 
 export interface ErrorInfo {
   kind: "connection" | "aborted" | "api" | "other";
-  /** HTTP status, 0 when the request got no response. Absent for non-API errors. */
+  /** HTTP status, 0 when the request got no response. Absent for non-API errors and for errors that arrive inside a stream. */
   status?: number;
   errorType?: string;
   message: string;
 }
 
-/** Sorts an error thrown by the sender into one shape shared by the CLI output and the debug log. */
+/** Sorts an error thrown by the provider into one shape shared by the CLI output and the debug log. */
 export function describeError(e: unknown): ErrorInfo {
   if (e instanceof APIConnectionError) {
     return {
@@ -36,7 +36,7 @@ export function describeError(e: unknown): ErrorInfo {
     const message = body?.error?.message;
     return {
       kind: "api",
-      status: e.status ?? 0,
+      status: e.status,
       errorType: typeof type === "string" ? type : undefined,
       message: typeof message === "string" ? message : e.message,
     };

@@ -13,15 +13,18 @@ function oneLine(s: string, max: number): string {
 
 export function formatEvent(e: AgentEvent): string {
   switch (e.type) {
-    case "assistant_text":
+    case "text_delta":
       return e.text;
+    case "assistant_text":
+      // The text was already written delta by delta; the empty line ends it.
+      return "";
     case "tool_call":
       return `> ${toolLabel(e)} ${oneLine(JSON.stringify(e.input) ?? "", MAX_INPUT_CHARS)}`;
     case "tool_result":
       return `${e.isError ? "! error" : "< result"} ${toolLabel(e)}: ${oneLine(e.content, MAX_INPUT_CHARS)}`;
     case "turn_usage": {
       const model = e.model === e.requestedModel ? e.model : `${e.requestedModel}->${e.model}`;
-      return `[turn ${e.turn} ${model}] in=${e.usage.input_tokens} cache_read=${e.usage.cache_read_input_tokens ?? 0} cache_write=${e.usage.cache_creation_input_tokens ?? 0} out=${e.usage.output_tokens} ${formatCost(e.costUsd)} (total ${formatCost(e.totalCostUsd)})`;
+      return `[turn ${e.turn} ${model}] in=${e.usage.input_tokens} cache_read=${e.usage.cache_read_input_tokens ?? 0} cache_write=${e.usage.cache_creation_input_tokens ?? 0} out=${e.usage.output_tokens} ${formatCost(e.costUsd)} (total ${formatCost(e.totalCostUsd)})${e.incomplete ? " [incomplete: stream failed, cost is a lower bound]" : ""}`;
     }
   }
 }
@@ -72,8 +75,10 @@ export function formatError(e: unknown): string {
     case "aborted":
       return info.message;
     case "api": {
+      // No status for an error event inside a stream: the HTTP response itself was 200.
+      const status = info.status === undefined ? "" : ` ${info.status}`;
       const type = info.errorType ? ` ${info.errorType}` : "";
-      return `API error ${info.status}${type}: ${info.message}`;
+      return `API error${status}${type}: ${info.message}`;
     }
     case "other":
       return `Error: ${info.message}`;

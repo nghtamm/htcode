@@ -2,6 +2,8 @@ import type {
   MessageParam,
   MessagesRequest,
   MessagesResponse,
+  ModelProvider,
+  ModelStreamEvent,
   ToolResultBlock,
 } from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
@@ -10,7 +12,7 @@ import { runAgent, type AgentEvent } from "../../src/agent/loop.js";
 import { findUnpairedToolUses } from "../../src/agent/tool-pairing.js";
 import { defaultTools } from "../../src/tools/registry.js";
 import type { Tool } from "../../src/tools/types.js";
-import { fakeMessage, text, toolUse } from "./helpers.js";
+import { fakeMessage, providerFrom, text, toolUse } from "./helpers.js";
 
 // Every call returns a different prompt, so a loop that rebuilt it per turn would be caught.
 vi.mock("../../src/agent/system-prompt.js", async (importOriginal) => {
@@ -39,7 +41,7 @@ function run(
 ) {
   const events: AgentEvent[] = [];
   const p = runAgent({
-    createMessage,
+    provider: providerFrom(createMessage),
     tools: defaultTools(),
     cwd: process.cwd(),
     prompt: "hi",
@@ -505,7 +507,7 @@ describe("parallel read-only tools", () => {
     const tools = [mk("r1", true), mk("r2", true)];
     const { createMessage } = script([twoCalls("r1", "r2"), done]);
     const r = await runAgent({
-      createMessage,
+      provider: providerFrom(createMessage),
       tools,
       cwd: process.cwd(),
       prompt: "hi",
@@ -523,5 +525,91 @@ describe("parallel read-only tools", () => {
       ["1", "r1"],
       ["2", "r2"],
     ]);
+  });
+});
+
+describe("streaming", () => {
+  // Any provider passed through `over` replaces the one built from this.
+  const createUnused = async (): Promise<MessagesResponse> => {
+    throw new Error("unused");
+  };
+
+  it("emits text_delta before assistant_text with the same index", async () => {
+    const { createMessage } = script([
+      resp([{ type: "thinking", thinking: "hmm", signature: "s" }, text("Hello")], "end_turn"),
+    ]);
+    const { p, events } = run(createMessage);
+    await p;
+    const types = events.map((e) => e.type);
+    expect(types.indexOf("text_delta")).toBeLessThan(types.indexOf("assistant_text"));
+    expect(ofType(events, "text_delta")).toEqual([{ type: "text_delta", index: 1, text: "Hello" }]);
+    expect(ofType(events, "assistant_text")).toEqual([
+      { type: "assistant_text", index: 1, text: "Hello" },
+    ]);
+  });
+
+  describe("a stream that fails mid-response", () => {
+    const boom = new Error("stream broke");
+
+    /** Streams message_start and one delta, then throws; records the requests it received. */
+    function failing(startUsage: Parameters<typeof resp>[2] = {}) {
+      const requests: MessagesRequest[] = [];
+      const provider: ModelProvider = {
+        async *stream(req): AsyncGenerator<ModelStreamEvent> {
+          requests.push(structuredClone(req));
+          yield { type: "message_start", model: "m", usage: resp([], null, startUsage).usage };
+          yield { type: "text_delta", index: 0, text: "par" };
+          throw boom;
+        },
+      };
+      return { provider, requests };
+    }
+
+    it("appends nothing and runs no tool when the stream fails mid-response", async () => {
+      const { provider, requests } = failing();
+      const execute = vi.fn(async () => ({ content: "ran", isError: false }));
+      const tool: Tool = {
+        readOnly: true,
+        definition: {
+          name: "t",
+          description: "t",
+          input_schema: { type: "object", properties: {} },
+        },
+        execute,
+      };
+      await expect(run(createUnused, { provider, tools: [tool] }).p).rejects.toBe(boom);
+      // The history sent to the provider holds only the user prompt: nothing was appended.
+      expect(requests).toHaveLength(1);
+      expect(requests[0]!.messages).toEqual([{ role: "user", content: "hi" }]);
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("adds the input tokens of a failed stream to the totals", async () => {
+      const { provider } = failing({ input_tokens: 100, output_tokens: 1 });
+      const { p, events } = run(createUnused, { provider, model: "claude-haiku-5-5" });
+      await expect(p).rejects.toBe(boom);
+      const usage = ofType(events, "turn_usage");
+      expect(usage).toHaveLength(1);
+      expect(usage[0]).toMatchObject({ turn: 1, incomplete: true, usage: { input_tokens: 100 } });
+      expect(usage[0]!.costUsd).toBeGreaterThan(0);
+    });
+
+    it("marks complete turns with incomplete: false", async () => {
+      const { createMessage } = script([resp([text("ok")], "end_turn")]);
+      const { p, events } = run(createMessage);
+      await p;
+      expect(ofType(events, "turn_usage").map((e) => e.incomplete)).toEqual([false]);
+    });
+  });
+
+  it("throws when the stream ends without a message event", async () => {
+    const provider: ModelProvider = {
+      async *stream(): AsyncGenerator<ModelStreamEvent> {
+        yield { type: "text_delta", index: 0, text: "x" };
+      },
+    };
+    await expect(run(createUnused, { provider }).p).rejects.toThrow(
+      "model stream ended without a message",
+    );
   });
 });
