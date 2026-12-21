@@ -1,0 +1,35 @@
+# Giao thức agent (JSONL qua stdio: thread/turn/item)
+
+## Keyword để tìm
+
+JSON-RPC 2.0, JSONL, stdio transport, thread, turn, item, request vs notification, requestApproval, app-server, LineSplitter, trust boundary
+
+## Giải thích ngắn
+
+Để UI (Electron) nói chuyện với agent core mà không import thẳng code của core, hai bên trao đổi các message JSON, mỗi message một dòng (JSONL) qua stdin/stdout của một tiến trình con. Hình dạng message mượn từ JSON-RPC 2.0 (và từ app-server của Codex): có `id` + `method` là request cần trả lời; có `method` mà không có `id` là notification (một chiều, không ai trả lời); có `id` + `result`/`error` là response.
+Ba khái niệm chính: thread là một cuộc hội thoại (giữ lịch sử, có cwd, model, ngân sách), turn là một lần người dùng gửi một câu và agent chạy xong vòng lặp, item là một phần tử trong turn (câu của người dùng, đoạn trả lời của model, một lần gọi tool). Mỗi item có vòng đời `item/started` -> `item/delta`* -> `item/completed`, và mỗi turn kết thúc bằng đúng một `turn/completed`. `turn/start` trả `turnId` ngay, còn tiến trình của turn đến dưới dạng notification.
+Duyệt tool là một request đi từ server sang client (`item/requestApproval`), không phải notification: server cần câu trả lời mới đi tiếp, nên phải có `id` để ghép response, và client có thể trả lời muộn bao lâu cũng được. Server coi mọi thứ không phải `accept` là từ chối.
+Vì sao JSONL qua stdio: không cần mở cổng mạng, không cần thư viện, tiến trình con chết thì kênh đóng theo, và mỗi dòng đọc/ghi độc lập. Quy tắc: stdout chỉ chứa dòng giao thức, log đi stderr. `JSON.stringify` có thể để lọt U+2028/U+2029 là ký tự xuống dòng với một số bộ đọc (`readline`), nên khi mã hóa phải escape chúng. So với MCP: transport stdio của MCP cũng là JSON-RPC, mỗi message một dòng, không chứa dòng trống; ở đây ta dùng cùng ý tưởng nhưng method riêng cho agent (không phải tool/resource).
+`parseClientMessage` là ranh giới tin cậy: nhận bất kỳ dòng nào, không bao giờ ném lỗi, trả lỗi có mã (-32700 không phải JSON, -32600 không phải message hợp lệ, -32601 method lạ, -32602 params sai) và chỉ trả về một object mới chứa đúng các field đã biết, nên key lạ như `__proto__` không đi tiếp. `LineSplitter` ghép các chunk thành dòng: chỉ cắt ở `\n`, bỏ `\r` cuối dòng, giữ phần chưa hết dòng cho lần sau.
+
+## Trong code của mình
+
+- `packages/protocol/src/types.ts:49`: `ClientRequests` (method -> params và result), `:83` `ServerRequests` (`item/requestApproval`), `:88` `NotificationParams`.
+- `packages/protocol/src/codec.ts:16`: `encodeMessage` (escape U+2028/U+2029); `:24` `LineSplitter` (chỉ cắt ở `\n`, bỏ `\r` cuối dòng).
+- `packages/protocol/src/codec.ts:128`: `parseClientMessage`, ranh giới tin cậy: không ném lỗi, trả object mới chỉ có field đã biết; `:79` kiểm tra params của `thread/start`.
+
+## Tài liệu gốc
+
+- https://www.jsonrpc.org/specification
+- https://modelcontextprotocol.io (mục Transports, stdio)
+- https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md
+
+## Câu hỏi tự kiểm tra
+
+1. Khác nhau giữa request và notification là gì, và vì sao `item/requestApproval` phải là request?
+2. Vì sao `encodeMessage` phải escape U+2028 và U+2029 dù JSON hợp lệ cho phép chúng?
+3. Vì sao `parseClientMessage` trả về object mới thay vì trả lại object đã parse?
+
+## Ngày học / mốc
+
+2026-12-21, M3

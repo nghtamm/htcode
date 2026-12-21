@@ -7,6 +7,7 @@ Desktop app that rebuilds the core of Claude Code (a coding agent), built solo t
 pnpm monorepo, TypeScript, ESM (NodeNext, imports end in `.js`).
 
 - `packages/providers`: model adapters (Anthropic Messages API).
+- `packages/protocol`: JSONL wire types (thread/turn/item) and codec, no dependencies.
 - `packages/core`: agent core (loop, tools, permissions...), CLI `src/cli/main.ts`.
 - `docs/learn/`: learning notebook (Vietnamese). `.claude/`: hooks, `reviewer` agent, skills `teach-concept` and `merge-module`.
 

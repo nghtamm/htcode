@@ -16,3 +16,4 @@ Mỗi concept AI/agent có một file trong thư mục này (khung: xem skill `t
 | 10  | Streaming (SSE)                 | streaming.md           | M3  | 2026-12-21 |
 | 11  | Hủy một lượt đang chạy          | cancellation.md        | M3  | 2026-12-21 |
 | 12  | Người duyệt trong vòng lặp      | human-in-the-loop.md   | M3  | 2026-12-21 |
+| 13  | Giao thức agent (JSONL/stdio)   | agent-protocol.md      | M3  | 2026-12-21 |

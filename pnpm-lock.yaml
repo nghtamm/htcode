@@ -29,6 +29,8 @@ importers:
         specifier: workspace:*
         version: link:../providers
 
+  packages/protocol: {}
+
   packages/providers:
     dependencies:
       "@anthropic-ai/sdk":
