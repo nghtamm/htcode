@@ -165,6 +165,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     return finish("max_cost", "max_cost");
   }
   messages.push({ role: "user", content: opts.prompt });
+  // The prompt is in the history now. Tell the model the turn was cut short, as the last step,
+  // so the next turn does not resume the stopped work.
+  const finishInterrupted = (): AgentResult => {
+    messages.push({ role: "user", content: INTERRUPT_MARKER });
+    return finish("interrupted", "interrupted");
+  };
 
   let raw = "";
   while (turns < opts.maxTurns) {
@@ -192,11 +198,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       }
       if (!response) throw new Error("model stream ended without a message");
     } catch (err) {
-      // A broken stream is not retried and its partial message is never appended: only the
-      // input tokens already announced by message_start are billed, so count them.
+      // A broken stream is not retried and its partial message is never appended. The input
+      // tokens announced by message_start are the only ones we know of, so count them. Generated
+      // output is billed too, so the cost shown is a lower bound.
       if (started) recordUsage(started.model, started.usage, true);
       // An abort is the user's stop, not a failure: ask the signal, not the error class.
-      if (opts.signal?.aborted) return finish("interrupted", "interrupted");
+      if (opts.signal?.aborted) return finishInterrupted();
       throw err;
     }
     raw = response.stop_reason ?? "unknown";
@@ -211,12 +218,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       if (block.type === "text") safeEmit({ type: "assistant_text", index, text: block.text });
     });
 
-    if (raw === "end_turn" || raw === "stop_sequence") return finish("end_turn", raw);
     // Early stops: any tool_use in this response will never run, so answer it.
     const stopped = (reason: StopReason): AgentResult => {
       closeDanglingToolUses(messages, `response stopped (${raw})`);
       return finish(reason, raw);
     };
+    if (raw === "end_turn" || raw === "stop_sequence") return stopped("end_turn");
     if (raw === "max_tokens") return stopped("max_tokens");
     if (raw === "refusal") return stopped("refusal");
     if (raw !== "tool_use") return stopped("other");
@@ -227,7 +234,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     // The user's stop wins over the cost cap: answer every tool_use, run nothing.
     if (opts.signal?.aborted) {
       closeDanglingToolUses(messages, "interrupted by the user");
-      return finish("interrupted", "interrupted");
+      return finishInterrupted();
     }
     // The loop would continue here; stop first if the cost cap is reached.
     if (
@@ -289,13 +296,14 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     }
     messages.push({ role: "user", content: results });
     // Finished results are kept; no further request is sent.
-    if (opts.signal?.aborted) return finish("interrupted", "interrupted");
+    if (opts.signal?.aborted) return finishInterrupted();
   }
 
   // Cap reached right after a turn whose tool_results were already appended.
   return finish("max_turns", raw);
 }
 
+const INTERRUPT_MARKER = "[The user interrupted this turn.]";
 const NOT_EXECUTED = "Not executed: interrupted by the user";
 
 function notExecuted(use: ToolUseBlock): ToolResultBlock {

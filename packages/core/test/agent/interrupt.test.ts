@@ -90,7 +90,10 @@ describe("interrupt", () => {
     }).p;
     expect(r.stopReason).toBe("interrupted");
     expect(r.rawStopReason).toBe("interrupted");
-    expect(r.messages).toEqual([{ role: "user", content: "hi" }]);
+    expect(r.messages).toEqual([
+      { role: "user", content: "hi" },
+      { role: "user", content: "[The user interrupted this turn.]" },
+    ]);
     const usage = seen.filter((e) => e.type === "turn_usage");
     expect(usage).toHaveLength(1);
     expect(usage[0]).toMatchObject({ incomplete: true });
@@ -114,7 +117,7 @@ describe("interrupt", () => {
     expect(calls).toEqual(["w1"]);
     expect(requests).toHaveLength(1);
     expect(findUnpairedToolUses(r.messages)).toEqual([]);
-    const last = r.messages.at(-1)!;
+    const last = r.messages.at(-2)!; // the marker follows the results
     expect(last.role).toBe("user");
     expect(last.content).toEqual([
       { type: "tool_result", tool_use_id: "a", content: "w1 done" },
@@ -166,6 +169,7 @@ describe("interrupt", () => {
     expect(r2.stopReason).toBe("end_turn");
     expect(second.requests[0]!.messages).toEqual([
       { role: "user", content: "one" },
+      { role: "user", content: "[The user interrupted this turn.]" },
       { role: "user", content: "two" },
     ]);
   });
@@ -190,7 +194,7 @@ describe("interrupt", () => {
     expect(r.stopReason).toBe("interrupted");
     expect(calls).toEqual([]);
     expect(events.some((e) => e.type === "tool_call" || e.type === "tool_result")).toBe(false);
-    expect(r.messages).toHaveLength(3);
+    expect(r.messages).toHaveLength(4); // prompt, assistant, results, marker
     expect(r.messages[1]!.role).toBe("assistant");
     expect(r.messages[2]!.content).toEqual([
       { type: "tool_result", tool_use_id: "a", is_error: true, content: NOT_EXECUTED },
@@ -223,7 +227,7 @@ describe("interrupt", () => {
     const r = await run(provider, [writeTool("w1", calls, () => ac.abort())], ac.signal).p;
     expect(r.stopReason).toBe("interrupted");
     expect(requests).toHaveLength(1);
-    expect(r.messages.at(-1)!.content).toEqual([
+    expect(r.messages.at(-2)!.content).toEqual([
       { type: "tool_result", tool_use_id: "a", content: "w1 done" },
     ]);
   });
@@ -291,7 +295,7 @@ describe("interrupt", () => {
     }).p;
     expect(r.stopReason).toBe("interrupted");
     expect(calls).toEqual([]);
-    expect(r.messages.at(-1)!.content).toEqual([
+    expect(r.messages.at(-2)!.content).toEqual([
       { type: "tool_result", tool_use_id: "a", is_error: true, content: NOT_EXECUTED },
     ]);
   });

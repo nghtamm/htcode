@@ -239,7 +239,7 @@ describe("approval", () => {
         content: "Not executed: interrupted by the user",
       },
     ]);
-    expect(r.messages.at(-1)!.content).toEqual([
+    expect(r.messages.at(-2)!.content).toEqual([
       {
         type: "tool_result",
         tool_use_id: "a",
