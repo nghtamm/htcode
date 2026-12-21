@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-03-htcode-design.md` (sections 4.6, 5.1, 5.2, 5.3, 5.5, 8 row M3, 9, 11).
 
-**New structure (author reviews this before Task 5):**
+**New structure (approved by the author, 2026-12-21):**
 
 ```
 packages/protocol/src/{types,codec,index}.ts   # planned in spec 5.1; no dependencies
@@ -26,7 +26,7 @@ Reference: Codex App Server (JSON-RPC shape without the `jsonrpc` field, `thread
 - **Naming.** In the protocol a _turn_ is one user message plus all agent work until it stops; one call to the model is a _request_. The M1/M2 loop calls a request a "turn" (`maxTurns`, `turn_usage`, `--max-turns`). Those names stay; only the server maps them (`maxRequestsPerTurn`, `request`, stop reason `max_requests`).
 - **`eager_input_streaming` stays off.** With it on, the API stops validating tool input and the SDK's tolerant parser can return a silently shortened string. A cut `new_string` would still pass our type checks and `edit_file` would write it. The cost is that a large tool input arrives in one burst.
 - **No retry after the first byte.** The SDK retries only before the stream starts. A stream that breaks later fails the turn; nothing from that response enters the history and the thread stays usable.
-- **`capabilities` is deferred.** Spec 5.3 lists `stream()` plus `capabilities`. Nothing reads `capabilities` while there is one provider, so M3 adds only `stream()`; the field arrives with the second provider.
+- **`capabilities` is deferred.** Spec 5.3 lists `stream()` plus `capabilities`. Nothing reads `capabilities` while there is one provider, so M3 adds only `stream()`; the field arrives with the second provider, after M7 (approved by the author, 2026-12-21).
 - **Approval is a yes/no per call, no rules.** `edit_file` and `bash` ask, read-only tools do not. Rules, modes and path blocking are M5.
 - **Not in M3:** session files and replay fixtures (M4), thinking summaries, diff items (M7), steering a running turn, listing or resuming threads.
 
