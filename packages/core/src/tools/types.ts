@@ -4,11 +4,15 @@ export interface ToolContext {
   cwd: string;
   /** Absolute (real) paths that read_file has read in this session. */
   readFiles: Set<string>;
+  /** Aborts when the user interrupts the turn. A tool that can run long should stop on it. */
+  signal?: AbortSignal;
 }
 
 export interface ToolOutcome {
   content: string;
   isError: boolean;
+  /** True when the tool itself was cut short by the abort signal. */
+  interrupted?: true;
 }
 
 export interface Tool {

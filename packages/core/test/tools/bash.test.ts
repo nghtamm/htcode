@@ -206,4 +206,35 @@ describe("bash", () => {
     await new Promise((res) => setTimeout(res, 200));
     expect(pgrep("sleep 43.21")).toBe("");
   });
+
+  it("kills the process group when the signal aborts", async () => {
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 400);
+    const started = Date.now();
+    const r = await bashTool.execute(
+      { command: "sleep 31.7 & echo $!; wait" },
+      { ...makeCtx(makeTmp()), signal: ac.signal },
+    );
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(r.isError).toBe(true);
+    expect(r.interrupted).toBe(true);
+    expect(r.content).toContain("Command interrupted by the user.");
+    const pid = Number(r.content.split("\n")[0]);
+    expect(Number.isInteger(pid)).toBe(true);
+    await new Promise((res) => setTimeout(res, 200));
+    expect(pgrep("sleep 31.7")).toBe("");
+  });
+
+  it("does not start the command when the signal is already aborted", async () => {
+    const cwd = makeTmp();
+    const file = join(cwd, "ran.txt");
+    const r = await bashTool.execute(
+      { command: `echo hi > ${file}` },
+      { ...makeCtx(cwd), signal: AbortSignal.abort() },
+    );
+    expect(r.isError).toBe(true);
+    expect(r.interrupted).toBe(true);
+    expect(r.content).toContain("Command interrupted by the user.");
+    expect(existsSync(file)).toBe(false);
+  });
 });

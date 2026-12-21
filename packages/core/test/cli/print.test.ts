@@ -128,10 +128,24 @@ describe("tool lines", () => {
       '> grep#917835 {"pattern":"x"}',
     );
     expect(
-      formatEvent({ type: "tool_result", id, name: "grep", content: "a\nb", isError: false }),
+      formatEvent({
+        type: "tool_result",
+        id,
+        name: "grep",
+        content: "a\nb",
+        isError: false,
+        status: "completed",
+      }),
     ).toBe("< result grep#917835: a b");
     expect(
-      formatEvent({ type: "tool_result", id, name: "bash", content: "boom", isError: true }),
+      formatEvent({
+        type: "tool_result",
+        id,
+        name: "bash",
+        content: "boom",
+        isError: true,
+        status: "failed",
+      }),
     ).toBe("! error bash#917835: boom");
   });
 });

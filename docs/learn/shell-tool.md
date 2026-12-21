@@ -14,7 +14,7 @@ Không rò rỉ bí mật: lệnh do model sinh ra có thể chạy `env` rồi 
 
 ## Trong code của mình
 
-- `packages/core/src/tools/bash.ts`: `buildEnv` (dòng 18), `killGroup` (27), `killAllBashGroups` (40, gọi khi Ctrl-C), `formatOutput` (44, ghi file lỗi thì vẫn trả đầu và cuối kèm lý do), `spill` (60), `bashTool` (70, `readOnly: false`).
+- `packages/core/src/tools/bash.ts`: `buildEnv` (dòng 19), `killGroup` (28), `killAllBashGroups` (41, gọi khi Ctrl-C), `formatOutput` (45, ghi file lỗi thì vẫn trả đầu và cuối kèm lý do), `spill` (61), `bashTool` (71, `readOnly: false`).
 
 ## Tài liệu gốc
 

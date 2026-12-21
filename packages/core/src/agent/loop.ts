@@ -20,7 +20,14 @@ export type AgentEvent =
   /** A complete text block, after its deltas. */
   | { type: "assistant_text"; index: number; text: string }
   | { type: "tool_call"; id: string; name: string; input: unknown }
-  | { type: "tool_result"; id: string; name: string; content: string; isError: boolean }
+  | {
+      type: "tool_result";
+      id: string;
+      name: string;
+      content: string;
+      isError: boolean;
+      status: ToolCallStatus;
+    }
   | {
       type: "turn_usage";
       turn: number;
@@ -35,7 +42,11 @@ export type AgentEvent =
       incomplete: boolean;
     };
 
-export type StopReason = "end_turn" | "max_turns" | "max_tokens" | "max_cost" | "refusal" | "other";
+/** How a tool call ended. "declined" is for the approval step; the loop never sets it yet. */
+export type ToolCallStatus = "completed" | "failed" | "declined" | "interrupted";
+
+export type StopReason =
+  "end_turn" | "max_turns" | "max_tokens" | "max_cost" | "refusal" | "interrupted" | "other";
 
 export interface AgentResult {
   stopReason: StopReason;
@@ -63,6 +74,8 @@ export interface RunAgentOptions {
   maxTurns: number;
   /** Stop before the next request once total cost reaches this. Needs a priced model. */
   maxCostUsd?: number;
+  /** Aborts the run: the model request is cancelled, bash is killed, waiting tools are not started. */
+  signal?: AbortSignal;
   onEvent?: (e: AgentEvent) => void;
 }
 
@@ -82,7 +95,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   }
   const registry = createToolRegistry(opts.tools);
   const thread = opts.thread ?? createThreadState(opts.cwd);
-  const ctx: ToolContext = { cwd: thread.cwd, readFiles: thread.readFiles };
+  const ctx: ToolContext = { cwd: thread.cwd, readFiles: thread.readFiles, signal: opts.signal };
   // A throwing listener must not stop the run and leave a tool_use without its result.
   const safeEmit = (e: AgentEvent): void => {
     try {
@@ -133,6 +146,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   ) {
     return finish("max_cost", "max_cost");
   }
+  if (opts.signal?.aborted) return finish("interrupted", "interrupted");
   messages.push({ role: "user", content: opts.prompt });
 
   let raw = "";
@@ -141,16 +155,19 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     let started: { model: string; usage: Usage } | undefined;
     let response: MessagesResponse | undefined;
     try {
-      for await (const ev of opts.provider.stream({
-        model: opts.model,
-        max_tokens: opts.maxTokens,
-        system: thread.system,
-        messages,
-        tools: registry.definitions,
-        output_config: { effort: opts.effort },
-        // Automatic prompt caching: the API marks the last cacheable block.
-        cache_control: { type: "ephemeral" },
-      })) {
+      for await (const ev of opts.provider.stream(
+        {
+          model: opts.model,
+          max_tokens: opts.maxTokens,
+          system: thread.system,
+          messages,
+          tools: registry.definitions,
+          output_config: { effort: opts.effort },
+          // Automatic prompt caching: the API marks the last cacheable block.
+          cache_control: { type: "ephemeral" },
+        },
+        { signal: opts.signal },
+      )) {
         if (ev.type === "message_start") started = { model: ev.model, usage: ev.usage };
         else if (ev.type === "text_delta")
           safeEmit({ type: "text_delta", index: ev.index, text: ev.text });
@@ -159,8 +176,10 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       if (!response) throw new Error("model stream ended without a message");
     } catch (err) {
       // A broken stream is not retried and its partial message is never appended: only the
-      // input tokens already announced by message_start are billed, so count them and rethrow.
+      // input tokens already announced by message_start are billed, so count them.
       if (started) recordUsage(started.model, started.usage, true);
+      // An abort is the user's stop, not a failure: ask the signal, not the error class.
+      if (opts.signal?.aborted) return finish("interrupted", "interrupted");
       throw err;
     }
     raw = response.stop_reason ?? "unknown";
@@ -201,6 +220,11 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     // Consecutive read-only tools overlap; a write tool runs alone. Results keep tool_use order.
     const results: ToolResultBlock[] = [];
     for (const batch of batchToolUses(uses, registry.get)) {
+      // Interrupted: tools that have not started are answered, never run.
+      if (opts.signal?.aborted) {
+        results.push(...batch.map(notExecuted));
+        continue;
+      }
       const blocks = await Promise.all(
         batch.map(async (use) => {
           safeEmit({ type: "tool_call", id: use.id, name: use.name, input: use.input });
@@ -211,6 +235,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
             name: use.name,
             content: outcome.content,
             isError: outcome.isError,
+            status: outcome.interrupted ? "interrupted" : outcome.isError ? "failed" : "completed",
           });
           const block: ToolResultBlock = {
             type: "tool_result",
@@ -224,10 +249,21 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       results.push(...blocks);
     }
     messages.push({ role: "user", content: results });
+    // Finished results are kept; no further request is sent.
+    if (opts.signal?.aborted) return finish("interrupted", "interrupted");
   }
 
   // Cap reached right after a turn whose tool_results were already appended.
   return finish("max_turns", raw);
+}
+
+function notExecuted(use: ToolUseBlock): ToolResultBlock {
+  return {
+    type: "tool_result",
+    tool_use_id: use.id,
+    is_error: true,
+    content: "Not executed: interrupted by the user",
+  };
 }
 
 /** Cuts tool_use blocks into batches: runs of read-only tools, or one write tool alone. */

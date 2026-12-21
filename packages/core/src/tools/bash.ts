@@ -13,6 +13,7 @@ const HEAD_CHARS = 5_000;
 const TAIL_CHARS = 15_000;
 /** How long to wait for the pipes to close after the process group was killed. */
 const CLOSE_GRACE_MS = 1_000;
+const INTERRUPTED_NOTE = "Command interrupted by the user.";
 
 /** The child never sees API keys: drop every ANTHROPIC_* variable. */
 function buildEnv(): NodeJS.ProcessEnv {
@@ -103,12 +104,17 @@ export const bashTool: Tool = {
       timeoutMs = t;
     }
 
+    if (ctx.signal?.aborted) {
+      return { content: `${INTERRUPTED_NOTE}\n`, isError: true, interrupted: true };
+    }
+
     const run = await new Promise<{
       text: string;
       code: number | null;
       signal: NodeJS.Signals | null;
       timedOut: boolean;
       capped: boolean;
+      interrupted: boolean;
     }>((resolve) => {
       const child = spawn("bash", ["-c", command], {
         cwd: ctx.cwd,
@@ -125,6 +131,7 @@ export const bashTool: Tool = {
       let code: number | null = null;
       let signal: NodeJS.Signals | null = null;
       let capped = false;
+      let interrupted = false;
       let done = false;
       let graceTimer: NodeJS.Timeout | undefined;
       /** Gives the pipes CLOSE_GRACE_MS to close, then finishes anyway. Armed once. */
@@ -147,16 +154,25 @@ export const bashTool: Tool = {
         if (pid !== undefined) liveGroups.delete(pid);
         clearTimeout(timer);
         clearTimeout(graceTimer);
+        ctx.signal?.removeEventListener("abort", onAbort);
         // A process outside the group may still hold the pipes: stop reading them.
         child.stdout.destroy();
         child.stderr.destroy();
-        resolve({ text, code, signal, timedOut, capped });
+        resolve({ text, code, signal, timedOut, capped, interrupted });
       };
       const timer = setTimeout(() => {
         timedOut = true;
         killGroup(child.pid);
         armGrace();
       }, timeoutMs);
+      const onAbort = () => {
+        // Already exited on its own: only leftovers are being cleaned up, nothing was cut.
+        if (child.exitCode !== null) return;
+        interrupted = true;
+        killGroup(child.pid);
+        armGrace();
+      };
+      ctx.signal?.addEventListener("abort", onAbort, { once: true });
 
       child.stdout.on("data", append);
       child.stderr.on("data", append);
@@ -188,11 +204,13 @@ export const bashTool: Tool = {
     if (run.capped) {
       body += `Output limit of ${MAX_CAPTURE_CHARS} characters reached; command killed.\n`;
     }
+    if (run.interrupted) body += `${INTERRUPTED_NOTE}\n`;
     body += `exit code: ${run.code ?? (run.signal ? `none (${run.signal})` : "none")}`;
     const outcome: ToolOutcome = {
       content: body,
-      isError: run.timedOut || run.capped || run.code !== 0,
+      isError: run.interrupted || run.timedOut || run.capped || run.code !== 0,
     };
+    if (run.interrupted) outcome.interrupted = true;
     return outcome;
   },
 };
