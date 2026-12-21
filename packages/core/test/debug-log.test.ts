@@ -150,4 +150,14 @@ describe("withDebugLog", () => {
       { request: req, error: { message: "consumer stopped before the stream ended" } },
     ]);
   });
+
+  it("logs the response when the consumer stops right after the message", async () => {
+    const dir = tmp();
+    const provider = withDebugLog(
+      scripted([{ type: "text_delta", index: 0, text: "Hi" }, ...done]),
+      dir,
+    );
+    for await (const e of provider.stream(req)) if (e.type === "message") break;
+    expect(readAll(dir)).toEqual([{ request: req, response: res }]);
+  });
 });

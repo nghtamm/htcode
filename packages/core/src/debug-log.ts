@@ -52,9 +52,13 @@ export function withDebugLog(
         entry = { request: req, error: { status, errorType, message: text } };
         throw e;
       } finally {
-        // Still unset when the consumer stopped iterating early (generator return).
+        // Still unset when the consumer stopped iterating early (generator return): after the
+        // message it already has the whole response, before it the stream was cut short.
         await log(
-          entry ?? { request: req, error: { message: "consumer stopped before the stream ended" } },
+          entry ??
+            (message
+              ? { request: req, response: message }
+              : { request: req, error: { message: "consumer stopped before the stream ended" } }),
         );
       }
     },
