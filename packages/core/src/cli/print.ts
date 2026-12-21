@@ -1,7 +1,7 @@
 import type { Usage } from "@htcode/providers";
 import type { AgentEvent, AgentResult } from "../agent/loop.js";
 import { findUnpairedToolUses } from "../agent/tool-pairing.js";
-import { describeError } from "./errors.js";
+import { describeError } from "../errors.js";
 
 const MAX_INPUT_CHARS = 120;
 const SHORT_ID_CHARS = 6;

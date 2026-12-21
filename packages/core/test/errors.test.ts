@@ -1,6 +1,6 @@
 import { APIConnectionError } from "@htcode/providers";
 import { describe, expect, it } from "vitest";
-import { connectionErrorMessage } from "../../src/cli/errors.js";
+import { connectionErrorMessage } from "../src/errors.js";
 
 describe("connectionErrorMessage", () => {
   it("appends the cause code when the message does not contain it", () => {

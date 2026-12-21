@@ -11,7 +11,7 @@ import {
   type ModelStreamEvent,
 } from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
-import { withDebugLog } from "../../src/cli/debug-log.js";
+import { withDebugLog } from "../src/debug-log.js";
 
 const req = { model: "m", max_tokens: 1, messages: [] } as unknown as MessagesRequest;
 const res = { id: "msg_1", content: [] } as unknown as MessagesResponse;

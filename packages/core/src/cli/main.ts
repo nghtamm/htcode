@@ -1,11 +1,12 @@
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAnthropicProvider, type ModelProvider } from "@htcode/providers";
 import { runAgent } from "../agent/loop.js";
-import { killAllBashGroups } from "../tools/bash.js";
 import { parseArgs } from "./args.js";
-import { withDebugLog } from "./debug-log.js";
+import { withDebugLog } from "../debug-log.js";
+import { loadApiKey, MISSING_KEY_MESSAGE } from "../env.js";
+import { exitOnSignals } from "../signals.js";
 import {
   createEventPrinter,
   formatError,
@@ -18,8 +19,7 @@ import { agentOptions, exitCodeFor } from "./run.js";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 async function main(): Promise<void> {
-  const envFile = join(repoRoot, ".env");
-  if (existsSync(envFile)) process.loadEnvFile(envFile);
+  const apiKey = loadApiKey(repoRoot);
 
   const args = parseArgs(process.argv.slice(2));
   if ("error" in args) {
@@ -33,11 +33,8 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    console.error(
-      "Missing ANTHROPIC_API_KEY. Set it in your environment or in a .env file at the repo root.",
-    );
+    console.error(MISSING_KEY_MESSAGE);
     process.exit(1);
   }
 
@@ -57,17 +54,7 @@ async function main(): Promise<void> {
   process.exitCode = exitCodeFor(result.stopReason);
 }
 
-// bash children run in their own process group, so a terminal signal reaches only node.
-for (const [signal, code] of [
-  ["SIGINT", 130],
-  ["SIGTERM", 143],
-  ["SIGHUP", 129],
-] as const) {
-  process.on(signal, () => {
-    killAllBashGroups();
-    process.exit(code);
-  });
-}
+exitOnSignals();
 
 main().catch((e: unknown) => {
   console.error(formatError(e));
