@@ -10,14 +10,14 @@ AbortController, AbortSignal, cancellation, interrupt, APIUserAbortError, proces
 Vì lỗi khi bị hủy chỉ là một lỗi ném ra, vòng lặp không dựa vào lớp lỗi mà hỏi thẳng `signal.aborted`: stream ném lỗi lúc signal đã abort nghĩa là người dùng dừng, không phải lỗi thật, nên trả `stopReason: "interrupted"` thay vì ném lại.
 Lịch sử phải còn hợp lệ sau khi dừng, vì thread sẽ được dùng tiếp ở lượt sau. Hai quy tắc: (1) message assistant dở dang không bao giờ được nối vào lịch sử; (2) mọi `tool_use` đã nối phải có đúng một `tool_result`. Nên tool nào chưa kịp chạy vẫn được trả lời bằng `is_error` với nội dung `Not executed: interrupted by the user`, và mọi kết quả của một response vẫn nằm trong MỘT message user, theo thứ tự `tool_use`. Tool đang chạy thì để nó tự dừng (bash bị kill thì trả lỗi, các tool khác chạy nốt) và giữ kết quả.
 Token đã sinh ra vẫn bị tính tiền dù ta bỏ response: server không biết ta dừng nên phần input (từ `message_start`) đã tính, và phần output đã sinh cũng thế, nhưng ta không nhận được số cuối. Vì vậy chỉ cộng phần input đã biết và đánh dấu `incomplete: true`, chi phí hiển thị là cận dưới.
-Mỗi `tool_result` có `status`: `interrupted` nếu chính tool bị hủy giữa chừng, `failed` nếu `isError` vì lý do khác, `declined` (dành cho phê duyệt ở bước sau), còn lại là `completed`.
+Mỗi `tool_result` có `status`: `interrupted` nếu chính tool bị hủy giữa chừng, `failed` nếu `isError` vì lý do khác, `declined` (người dùng từ chối ở bước phê duyệt, xem human-in-the-loop.md), còn lại là `completed`.
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts:78`: `RunAgentOptions.signal`; `:98` đưa signal vào `ToolContext`; `:142` signal đã abort từ đầu thì không gửi request, không nối prompt (kiểm tra TRƯỚC trần chi phí: lệnh dừng của người dùng thắng); `:170` truyền `{ signal }` cho provider.
-- `packages/core/src/agent/loop.ts:212`: abort sau response có `tool_use` thì thắng trần chi phí: mọi `tool_use` được trả lời `Not executed: interrupted by the user` rồi trả `interrupted`.
-- `packages/core/src/agent/loop.ts:183`: stream ném lỗi mà `signal.aborted` thì ghi token `incomplete` rồi trả `interrupted` (không nối message dở dang).
-- `packages/core/src/agent/loop.ts:230`: batch chưa bắt đầu mà đã abort thì trả `notExecuted` (`:266`) thay vì chạy; `:244` ánh xạ `status` của `tool_result`; `:259` abort giữa batch cuối thì giữ kết quả, không gửi request tiếp.
+- `packages/core/src/agent/loop.ts:92`: `RunAgentOptions.signal`; `:114` đưa signal vào `ToolContext`; `:158` signal đã abort từ đầu thì không gửi request, không nối prompt (kiểm tra TRƯỚC trần chi phí: lệnh dừng của người dùng thắng); `:186` truyền `{ signal }` cho provider.
+- `packages/core/src/agent/loop.ts:227`: abort sau response có `tool_use` thì thắng trần chi phí: mọi `tool_use` được trả lời `Not executed: interrupted by the user` rồi trả `interrupted`.
+- `packages/core/src/agent/loop.ts:197`: stream ném lỗi mà `signal.aborted` thì ghi token `incomplete` rồi trả `interrupted` (không nối message dở dang).
+- `packages/core/src/agent/loop.ts:246`: batch chưa bắt đầu mà đã abort thì trả `notExecuted` (`:301`) thay vì chạy; `:263` ánh xạ `status` của `tool_result`; `:292` abort giữa batch cuối thì giữ kết quả, không gửi request tiếp.
 - `packages/core/src/tools/bash.ts:107`: signal đã abort thì không spawn; `:168` listener `abort` giết process group (`killGroup`) và chờ pipe đóng (`armGrace`); gỡ listener trong `finish` (`:157`).
 - `packages/core/src/tools/types.ts:8` `ToolContext.signal`, `:15` `ToolOutcome.interrupted`.
 

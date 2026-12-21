@@ -42,7 +42,7 @@ export type AgentEvent =
       incomplete: boolean;
     };
 
-/** How a tool call ended. "declined" is for the approval step; the loop never sets it yet. */
+/** How a tool call ended. "declined" means the user (or a failing approval callback) said no. */
 export type ToolCallStatus = "completed" | "failed" | "declined" | "interrupted";
 
 export type StopReason =
@@ -60,6 +60,20 @@ export interface AgentResult {
   turns: number;
 }
 
+export interface ApprovalCall {
+  id: string;
+  name: string;
+  input: unknown;
+}
+
+export type ApprovalDecision = { decision: "accept" } | { decision: "decline"; reason?: string };
+
+/** Asks the user. Anything but a resolved `{ decision: "accept" }` means the tool does not run. */
+export type RequestApprovalFn = (
+  call: ApprovalCall,
+  signal?: AbortSignal,
+) => Promise<ApprovalDecision>;
+
 export interface RunAgentOptions {
   provider: ModelProvider;
   tools: Tool[];
@@ -76,6 +90,8 @@ export interface RunAgentOptions {
   maxCostUsd?: number;
   /** Aborts the run: the model request is cancelled, bash is killed, waiting tools are not started. */
   signal?: AbortSignal;
+  /** Asked before each known tool with `readOnly: false` runs. Without it nothing is asked. */
+  requestApproval?: RequestApprovalFn;
   onEvent?: (e: AgentEvent) => void;
 }
 
@@ -234,14 +250,31 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       const blocks = await Promise.all(
         batch.map(async (use) => {
           safeEmit({ type: "tool_call", id: use.id, name: use.name, input: use.input });
-          const outcome = await runTool(registry.get(use.name), use.name, use.input, ctx);
+          const tool = registry.get(use.name);
+          let outcome: ToolOutcome;
+          let status: ToolCallStatus;
+          const verdict =
+            opts.requestApproval && tool && !tool.readOnly
+              ? await approve(opts.requestApproval, use, opts.signal)
+              : "accept";
+          // Re-check after the wait: an accept that arrives together with an abort must not run.
+          if (verdict === "accept" && !opts.signal?.aborted) {
+            outcome = await runTool(tool, use.name, use.input, ctx);
+            status = outcome.interrupted ? "interrupted" : outcome.isError ? "failed" : "completed";
+          } else if (verdict === "accept" || verdict === "interrupted") {
+            outcome = { content: NOT_EXECUTED, isError: true };
+            status = "interrupted";
+          } else {
+            outcome = { content: verdict.content, isError: true };
+            status = "declined";
+          }
           safeEmit({
             type: "tool_result",
             id: use.id,
             name: use.name,
             content: outcome.content,
             isError: outcome.isError,
-            status: outcome.interrupted ? "interrupted" : outcome.isError ? "failed" : "completed",
+            status,
           });
           const block: ToolResultBlock = {
             type: "tool_result",
@@ -263,13 +296,43 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   return finish("max_turns", raw);
 }
 
+const NOT_EXECUTED = "Not executed: interrupted by the user";
+
 function notExecuted(use: ToolUseBlock): ToolResultBlock {
-  return {
-    type: "tool_result",
-    tool_use_id: use.id,
-    is_error: true,
-    content: "Not executed: interrupted by the user",
-  };
+  return { type: "tool_result", tool_use_id: use.id, is_error: true, content: NOT_EXECUTED };
+}
+
+/**
+ * Fails closed: only a value whose decision is exactly "accept" gives "accept". A throw, a
+ * rejection or any other shape is a decline. An abort ends the wait at once.
+ */
+async function approve(
+  ask: RequestApprovalFn,
+  use: ToolUseBlock,
+  signal: AbortSignal | undefined,
+): Promise<"accept" | "interrupted" | { content: string }> {
+  if (signal?.aborted) return "interrupted";
+  const ABORTED = Symbol("aborted");
+  let onAbort = (): void => {};
+  const aborted = new Promise<typeof ABORTED>((resolve) => {
+    onAbort = () => resolve(ABORTED);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  // The catch is attached right away, so a late rejection after an abandoned wait is handled.
+  const answer: Promise<unknown> = (async () =>
+    ask({ id: use.id, name: use.name, input: use.input }, signal))().catch(() => undefined);
+  try {
+    const d = await Promise.race([answer, aborted]);
+    if (d === ABORTED || signal?.aborted) return "interrupted";
+    const decision = (d ?? {}) as { decision?: unknown; reason?: unknown };
+    if (decision.decision === "accept") return "accept";
+    const reason = decision.decision === "decline" ? decision.reason : undefined;
+    return {
+      content: "Declined by the user." + (typeof reason === "string" ? ` Reason: ${reason}` : ""),
+    };
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
 }
 
 /** Cuts tool_use blocks into batches: runs of read-only tools, or one write tool alone. */

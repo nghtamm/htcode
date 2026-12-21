@@ -10,6 +10,9 @@ export { createToolRegistry, defaultTools } from "./tools/registry.js";
 export { runAgent } from "./agent/loop.js";
 export type {
   AgentEvent,
+  ApprovalCall,
+  ApprovalDecision,
+  RequestApprovalFn,
   AgentResult,
   RunAgentOptions,
   StopReason,

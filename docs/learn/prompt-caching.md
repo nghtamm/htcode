@@ -15,7 +15,7 @@ Những thứ làm cache mất hiệu lực mà không báo lỗi: đổi thứ 
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts:168`: request luôn có `cache_control: { type: "ephemeral" }`; `system` (dòng 163) và `tools` (dòng 165) dựng một lần, giống hệt nhau mọi lượt.
+- `packages/core/src/agent/loop.ts:184`: request luôn có `cache_control: { type: "ephemeral" }`; `system` (dòng 179) và `tools` (dòng 181) dựng một lần, giống hệt nhau mọi lượt.
 - `packages/providers/src/anthropic/pricing.ts:41`: `costUsd` tính tiền từ 4 loại token (input, output, cache write, cache read).
 
 ## Tài liệu gốc

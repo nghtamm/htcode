@@ -14,7 +14,7 @@ Mỗi tool khai báo `readOnly` (bắt buộc) trong kiểu `Tool`, để thêm 
 ## Trong code của mình
 
 - `packages/core/src/tools/types.ts:21`: trường `readOnly` của `Tool`.
-- `packages/core/src/agent/loop.ts:276`: `batchToolUses` (cắt batch) và vòng chạy batch trong `runAgent` (dòng 228); `runTool` (dòng 292) vẫn bọc lỗi thành `is_error`; listener `onEvent` ném lỗi thì bị bỏ qua (`safeEmit`, dòng 100) để mọi `tool_use` vẫn có kết quả.
+- `packages/core/src/agent/loop.ts:339`: `batchToolUses` (cắt batch) và vòng chạy batch trong `runAgent` (dòng 243); `runTool` (dòng 355) vẫn bọc lỗi thành `is_error`; listener `onEvent` ném lỗi thì bị bỏ qua (`safeEmit`, dòng 116) để mọi `tool_use` vẫn có kết quả.
 
 ## Tài liệu gốc
 
