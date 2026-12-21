@@ -20,7 +20,7 @@ Khi người dùng từ chối:
 - Mỗi `tool_use` vẫn có đúng một `tool_result`, và model đọc được lời từ chối để đổi hướng.
 - Vòng lặp tiếp tục.
 
-Mặc định là "không" (fail closed): chỉ `decision` đúng bằng `"accept"` mới cho tool chạy. Callback ném lỗi, reject, trả `undefined`, `null` hay `{ decision: "yes" }` đều là từ chối. `reason` không phải chuỗi thì bỏ qua.
+Mặc định là "không" (fail closed): chỉ `decision` đúng bằng `"accept"` mới cho tool chạy. Callback ném lỗi (kể cả getter của câu trả lời ném lỗi), reject, trả `undefined`, `null` hay `{ decision: "yes" }` đều là từ chối. `reason` chỉ dùng khi từ chối; trống hoặc không phải chuỗi thì bỏ qua.
 
 Khi người dùng dừng giữa lúc chờ:
 
@@ -36,7 +36,7 @@ M5 sẽ thêm permission mode và luật theo mẫu; callback này là chỗ c�
 - `packages/core/src/agent/loop.ts:64`: `ApprovalCall`, `ApprovalDecision`, `RequestApprovalFn`; `:95` `RunAgentOptions.requestApproval`.
 - `packages/core/src/agent/loop.ts:264`: chỉ tool đã biết, `readOnly: false`, có callback mới bị hỏi; `:269` kiểm tra lại `signal.aborted`; `:276` từ chối thành `tool_result` `is_error`, status `declined`.
 - `packages/core/src/agent/loop.ts:318`: `approve` đua giữa câu trả lời và abort, `.catch` gắn ngay, chỉ `"accept"` cho chạy, callback nhận bản sao `structuredClone` của input.
-- `examples/drive-agent.mjs:158`: phía client: in toàn bộ input, hỏi `y/N`; chỉ `y`/`yes` là accept, stdin đóng là decline.
+- `examples/drive-agent.mjs:165`: phía client: in toàn bộ input (ký tự vô hình in thành mã), hỏi `y/N`; chỉ `y`/`yes` là accept, stdin đóng là decline.
 
 ## Tài liệu gốc
 

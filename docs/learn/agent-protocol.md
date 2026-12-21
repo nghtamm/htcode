@@ -39,15 +39,19 @@ Quy tắc của kênh stdio:
 ## Trong code của mình
 
 - `packages/protocol/src/types.ts:34`: các mã lỗi; `:51` `ClientRequests`, `:85` `ServerRequests`, `:90` `NotificationParams`.
-- `packages/protocol/src/codec.ts:18`: `encodeMessage`; `:26` `LineSplitter` (chỉ cắt ở `\n`); `:127` `parseClientMessage`.
-- `packages/core/src/server/server.ts:86`: `createServer`; `:163` `runTurn`; `:223` `approvalFor`; `:253` `answerApproval`; `:278` `handleLine` không bao giờ ném lỗi.
+- `packages/protocol/src/codec.ts:18`: `encodeMessage`; `:26` `LineSplitter` (chỉ cắt ở `\n`, bỏ `\r` cuối dòng); `:127` `parseClientMessage`.
+- `packages/core/src/server/server.ts:86`: `createServer`; `:163` `runTurn` (đổi tên stop reason: `max_turns` của core thành `max_requests`); `:223` `approvalFor`; `:253` `answerApproval`; `:278` `handleLine` không bao giờ ném lỗi; `:302` `shutdown` dừng mọi turn khi client biến mất.
 - `packages/core/src/server/translate.ts:16`: `createTranslator` đổi `AgentEvent` thành `item/*`; `:102` `close`.
 - `packages/core/src/server/stdio.ts:12`: `runStdioServer`; `console-to-stderr.ts:3` chuyển `console.log` sang stderr.
-- `examples/drive-agent.mjs:176`: `handle` phân loại dòng từ server.
+- `examples/drive-agent.mjs:183`: `handle` phân loại dòng từ server.
 
 ## Chạy thử không cần UI
 
-`examples/drive-agent.mjs` là client ngoài chỉ dùng thư viện Node. Mỗi câu lệnh là một `turn/start` trên cùng thread; `--yes` chấp nhận mọi duyệt, `--interrupt-after <ms>` gửi `turn/interrupt`. Chạy tốn tiền API thật.
+`examples/drive-agent.mjs` là client ngoài chỉ dùng thư viện Node. Mỗi câu lệnh là một `turn/start` trên cùng thread; `--yes` chấp nhận mọi duyệt, `--interrupt-after <ms>` gửi `turn/interrupt`. Chạy tốn tiền API thật:
+
+```bash
+node examples/drive-agent.mjs --cwd fixtures/m1-sample "Chạy npm test, sửa test hỏng, rồi chạy lại." "Bạn đã sửa file nào?"
+```
 
 ## Tài liệu gốc
 

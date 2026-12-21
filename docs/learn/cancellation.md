@@ -14,7 +14,7 @@ Ví dụ: model gọi ba tool ghi, tool đầu đang chạy thì người dùng 
 - vòng lặp: kiểm tra `signal.aborted` giữa các bước.
 - tool `bash`: giết process group.
 
-Vòng lặp hỏi thẳng `signal.aborted`, không dựa vào lớp lỗi: stream lỗi lúc đã abort nghĩa là người dùng dừng, nên trả `interrupted`.
+Vòng lặp hỏi thẳng `signal.aborted`, không dựa vào lớp lỗi: stream lỗi lúc đã abort nghĩa là người dùng dừng, nên trả `interrupted`. Lệnh dừng luôn được kiểm tra TRƯỚC trần chi phí.
 
 Sau khi dừng, lịch sử giữ các quy tắc:
 
@@ -34,7 +34,7 @@ Về tiền: token đã xử lý vẫn bị tính và ta không nhận số cu�
 - `packages/core/src/agent/loop.ts:201`: stream lỗi lúc đã abort thì ghi token `incomplete` rồi trả `interrupted`.
 - `packages/core/src/agent/loop.ts:236`: abort sau response có `tool_use` thì thắng trần chi phí; `:254` batch chưa chạy thì trả `notExecuted`.
 - `packages/core/src/tools/bash.ts:107`: signal đã abort thì không spawn; `:168` listener `abort` giết process group.
-- `examples/drive-agent.mjs:201`: `--interrupt-after` gửi `turn/interrupt` sau khi tool đầu tiên bắt đầu.
+- `examples/drive-agent.mjs:209`: `--interrupt-after` gửi `turn/interrupt` sau khi tool đầu tiên bắt đầu.
 
 ## Tài liệu gốc
 
