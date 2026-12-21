@@ -110,6 +110,24 @@ describe("parseClientMessage: valid", () => {
     });
   });
 
+  it.each([
+    ["a string", "boom", { code: -32000, message: "client error" }],
+    ["null", null, { code: -32000, message: "client error" }],
+    ["a bad code", { code: "x", message: "m" }, { code: -32000, message: "m" }],
+    ["a bad message", { code: 5, message: 7 }, { code: 5, message: "client error" }],
+  ])("accepts a response whose error is %s and normalizes it", (_n, error, expected) => {
+    expect(ok({ id: 9, error })).toEqual({ id: 9, error: expected });
+  });
+
+  it("lets error win over result in a response", () => {
+    expect(ok({ id: 9, result: { decision: "accept" }, error: { code: 1, message: "m" } })).toEqual(
+      {
+        id: 9,
+        error: { code: 1, message: "m" },
+      },
+    );
+  });
+
   it("returns only the known fields and never carries __proto__ or extra data", () => {
     const line =
       '{"id":1,"extra":1,"method":"turn/start","params":{"threadId":"t","text":"hi","__proto__":{"polluted":true},"junk":1},"__proto__":{"x":1}}';

@@ -15,7 +15,7 @@ Vì sao JSONL qua stdio: không cần mở cổng mạng, không cần thư vi�
 ## Trong code của mình
 
 - `packages/protocol/src/types.ts:49`: `ClientRequests` (method -> params và result), `:83` `ServerRequests` (`item/requestApproval`), `:88` `NotificationParams`.
-- `packages/protocol/src/codec.ts:16`: `encodeMessage` (escape U+2028/U+2029); `:24` `LineSplitter` (chỉ cắt ở `\n`, bỏ `\r` cuối dòng).
+- `packages/protocol/src/codec.ts:17`: `encodeMessage` (escape U+2028/U+2029); `:25` `LineSplitter` (chỉ cắt ở `\n`, bỏ `\r` cuối dòng).
 - `packages/protocol/src/codec.ts:128`: `parseClientMessage`, ranh giới tin cậy: không ném lỗi, trả object mới chỉ có field đã biết; `:79` kiểm tra params của `thread/start`.
 
 ## Tài liệu gốc
