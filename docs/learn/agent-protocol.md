@@ -19,8 +19,19 @@ Vì sao JSONL qua stdio: không cần mở cổng mạng, không cần thư vi�
 - `packages/protocol/src/codec.ts:128`: `parseClientMessage`, ranh giới tin cậy: không ném lỗi, trả object mới chỉ có field đã biết; `:79` kiểm tra params của `thread/start`.
 - `packages/core/src/server/server.ts:86`: `createServer` giữ các thread, mỗi thread một turn đang chạy; `:163` `runTurn` gọi `runAgent` và đổi kết quả thành `turn/completed` (bảng đổi stop reason ở `:61`, ví dụ `max_turns` thành `max_requests`); `:278` `handleLine` không bao giờ ném lỗi.
 - `packages/core/src/server/server.ts:223`: `approvalFor` gửi `item/requestApproval` với id riêng (`approval_1`...) và chờ; `:253` `answerApproval` chỉ nhận `decision === "accept"`, mọi thứ khác (lỗi, kiểu lạ, id lạ) là từ chối hoặc bị bỏ qua; `:302` `shutdown` hủy mọi turn, chờ tối đa 2 giây.
-- `packages/core/src/server/translate.ts:16`: `createTranslator` đổi `AgentEvent` thành `item/*` (`:64` khối text mở ở delta đầu, đóng ở `assistant_text`); `:102` `close` đóng mọi item còn mở khi turn lỗi hoặc bị ngắt.
+- `packages/core/src/server/translate.ts:16`: `createTranslator` đổi `AgentEvent` thành `item/*` (`:58` khối text mở ở delta đầu, `:64` đóng ở `assistant_text`); `:102` `close` đóng mọi item còn mở khi turn lỗi hoặc bị ngắt.
 - `packages/core/src/server/stdio.ts:12`: `runStdioServer` nối stdin/stdout với server; stdin kết thúc hoặc stdout lỗi (EPIPE) nghĩa là client đã đi (`:62`). `server/console-to-stderr.ts:3` chuyển `console.log` sang stderr.
+- `examples/drive-agent.mjs:156`: `handle` phân loại dòng từ server (response, request `item/requestApproval`, notification); `:99` tự cắt dòng ở `\n`; `:225` đóng stdin để server tự thoát.
+
+## Chạy thử không cần UI
+
+`examples/drive-agent.mjs` là một client ngoài chỉ dùng thư viện có sẵn của Node: nó khởi động server làm tiến trình con, gửi `thread/start`, rồi mỗi câu lệnh là một `turn/start` trên cùng thread, in chữ ngay khi `item/delta` đến và hỏi `y/N` mỗi khi server gửi `item/requestApproval`. Đọc script này là cách ngắn nhất để thấy toàn bộ giao thức. Lệnh chạy (tốn tiền API thật, nên tự chạy khi cần):
+
+```bash
+node examples/drive-agent.mjs --cwd fixtures/m1-sample "Chạy npm test, sửa test hỏng, rồi chạy lại." "Bạn đã sửa file nào?"
+```
+
+Thêm `--yes` để chấp nhận mọi duyệt, `--interrupt-after 3000` để gửi `turn/interrupt` sau 3 giây kể từ lúc tool đầu tiên bắt đầu.
 
 ## Tài liệu gốc
 

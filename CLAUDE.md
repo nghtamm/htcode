@@ -21,6 +21,7 @@ Plans: `docs/superpowers/plans/`. Do nothing outside the current milestone.
 - `pnpm typecheck`: tsc per package.
 - `pnpm htcode "<prompt>"`: run the agent from the CLI.
 - `pnpm htcode:server`: run the agent as a JSONL server on stdin/stdout.
+- `node examples/drive-agent.mjs --cwd <dir> [--yes] [--interrupt-after <ms>] "<prompt>" ...`: drive the server from outside over JSONL, no UI (uses the real API; tests run it against `packages/core/test/server/fake-server.ts` via `HTCODE_SERVER`).
 
 ## Rules
 
