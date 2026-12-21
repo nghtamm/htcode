@@ -10,6 +10,6 @@ export { createToolRegistry, defaultTools } from "./tools/registry.js";
 export { runAgent } from "./agent/loop.js";
 export type { AgentEvent, AgentResult, RunAgentOptions, StopReason } from "./agent/loop.js";
 export { createThreadState } from "./agent/thread-state.js";
-export type { ThreadState } from "./agent/thread-state.js";
+export type { ThreadState, UsageTotals } from "./agent/thread-state.js";
 export { closeDanglingToolUses, findUnpairedToolUses } from "./agent/tool-pairing.js";
 export { buildSystemPrompt } from "./agent/system-prompt.js";

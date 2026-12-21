@@ -11,7 +11,7 @@ import {
 } from "@htcode/providers";
 import { createToolRegistry } from "../tools/registry.js";
 import type { Tool, ToolContext, ToolOutcome } from "../tools/types.js";
-import { createThreadState, type ThreadState } from "./thread-state.js";
+import { createThreadState, type ThreadState, type UsageTotals } from "./thread-state.js";
 import { closeDanglingToolUses } from "./tool-pairing.js";
 
 export type AgentEvent =
@@ -40,14 +40,10 @@ export type StopReason = "end_turn" | "max_turns" | "max_tokens" | "max_cost" | 
 export interface AgentResult {
   stopReason: StopReason;
   rawStopReason: string;
+  /** The live thread history, not a copy: later runs on the same thread append to it. */
   messages: MessageParam[];
   finalText: string;
-  totalUsage: {
-    input_tokens: number;
-    output_tokens: number;
-    cache_read_input_tokens: number;
-    cache_creation_input_tokens: number;
-  };
+  totalUsage: UsageTotals;
   /** null when any turn used a model without a known price. */
   totalCostUsd: number | null;
   turns: number;
@@ -104,7 +100,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     rawStopReason,
     messages,
     finalText,
-    totalUsage,
+    totalUsage: { ...totalUsage },
     totalCostUsd: thread.totalCostUsd,
     turns,
   });

@@ -1,6 +1,12 @@
 import type { MessageParam } from "@htcode/providers";
-import type { AgentResult } from "./loop.js";
 import { buildSystemPrompt } from "./system-prompt.js";
+
+export interface UsageTotals {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens: number;
+  cache_creation_input_tokens: number;
+}
 
 /** Everything that lives across user turns: history, files read, totals. */
 export interface ThreadState {
@@ -9,7 +15,7 @@ export interface ThreadState {
   readonly system: string;
   readonly messages: MessageParam[];
   readonly readFiles: Set<string>;
-  readonly totalUsage: AgentResult["totalUsage"];
+  readonly totalUsage: UsageTotals;
   /** null when any turn used a model without a known price. */
   totalCostUsd: number | null;
 }

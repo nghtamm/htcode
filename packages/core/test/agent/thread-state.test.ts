@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MessagesRequest, MessagesResponse } from "@htcode/providers";
 import { describe, expect, it, vi } from "vitest";
-import { runAgent } from "../../src/agent/loop.js";
-import { createThreadState } from "../../src/agent/thread-state.js";
+import { runAgent, type AgentEvent, type RunAgentOptions } from "../../src/agent/loop.js";
+import { createThreadState, type ThreadState } from "../../src/agent/thread-state.js";
 import { defaultTools } from "../../src/tools/registry.js";
 import { fakeMessage, providerFrom, text, toolUse } from "./helpers.js";
 
@@ -20,12 +20,17 @@ function script(responses: (MessagesResponse | Error)[]) {
   return { provider, requests };
 }
 
-function turn(provider: ReturnType<typeof script>["provider"], prompt: string, over = {}) {
-  const thread = (over as { thread?: ReturnType<typeof createThreadState> }).thread!;
+function turn(
+  provider: ReturnType<typeof script>["provider"],
+  prompt: string,
+  thread: ThreadState,
+  over: Partial<RunAgentOptions> = {},
+) {
   return runAgent({
     provider,
     tools: defaultTools(),
     cwd: thread.cwd,
+    thread,
     prompt,
     model: "claude-haiku-5-5",
     maxTokens: 1000,
@@ -46,8 +51,8 @@ describe("thread state", () => {
       fakeMessage([text("one")], "end_turn"),
       fakeMessage([text("two")], "end_turn"),
     ]);
-    await turn(provider, "first", { thread });
-    await turn(provider, "second", { thread });
+    await turn(provider, "first", thread);
+    await turn(provider, "second", thread);
     expect(requests).toHaveLength(2);
     const first = requests[0]!;
     const second = requests[1]!;
@@ -74,8 +79,8 @@ describe("thread state", () => {
       ),
       fakeMessage([text("edited")], "end_turn"),
     ]);
-    await turn(provider, "read it", { thread });
-    await turn(provider, "edit it", { thread });
+    await turn(provider, "read it", thread);
+    await turn(provider, "edit it", thread);
     expect(readFileSync(join(cwd, "src", "a.txt"), "utf8")).toBe("bye");
   });
 
@@ -85,8 +90,9 @@ describe("thread state", () => {
       fakeMessage([text("a")], "end_turn", { input_tokens: 100, output_tokens: 10 }),
       fakeMessage([text("b")], "end_turn", { input_tokens: 200, output_tokens: 20 }),
     ]);
-    const r1 = await turn(provider, "one", { thread });
-    const r2 = await turn(provider, "two", { thread });
+    const r1 = await turn(provider, "one", thread);
+    const r2 = await turn(provider, "two", thread);
+    expect(r1.totalUsage.input_tokens).toBe(100);
     expect(r2.turns).toBe(1);
     expect(r2.totalUsage.input_tokens).toBe(300);
     expect(r2.totalUsage.output_tokens).toBe(30);
@@ -99,9 +105,9 @@ describe("thread state", () => {
   it("returns max_cost without a request when the cap is already used up", async () => {
     const thread = createThreadState(tmp());
     const { provider, requests } = script([fakeMessage([text("a")], "end_turn")]);
-    await turn(provider, "one", { thread });
+    await turn(provider, "one", thread);
     const before = thread.messages.length;
-    const r = await turn(provider, "two", { thread, maxCostUsd: 1e-9 });
+    const r = await turn(provider, "two", thread, { maxCostUsd: 1e-9 });
     expect(r.stopReason).toBe("max_cost");
     expect(r.turns).toBe(0);
     expect(requests).toHaveLength(1);
@@ -115,9 +121,9 @@ describe("thread state", () => {
       fakeMessage([text("ok")], "end_turn"),
     ]);
     const onEvent = vi.fn();
-    await expect(turn(provider, "first", { thread, onEvent })).rejects.toThrow("boom");
+    await expect(turn(provider, "first", thread, { onEvent })).rejects.toThrow("boom");
     expect(thread.messages.map((m) => m.role)).toEqual(["user"]);
-    await turn(provider, "second", { thread });
+    await turn(provider, "second", thread);
     expect(requests[1]!.messages).toEqual([
       { role: "user", content: "first" },
       { role: "user", content: "second" },
@@ -136,21 +142,27 @@ describe("thread state", () => {
     };
     const deltas: string[] = [];
     await expect(
-      turn(provider, "first", {
-        thread,
-        onEvent: (e: { type: string; text?: string }) => {
-          if (e.type === "text_delta") deltas.push(e.text!);
+      turn(provider, "first", thread, {
+        onEvent: (e: AgentEvent) => {
+          if (e.type === "text_delta") deltas.push(e.text);
         },
       }),
     ).rejects.toThrow("cut");
     expect(deltas).toEqual(["par"]);
     expect(thread.messages.some((m) => m.role === "assistant")).toBe(false);
+    const ok = script([fakeMessage([text("ok")], "end_turn")]);
+    const r = await turn(ok.provider, "second", thread);
+    expect(r.stopReason).toBe("end_turn");
+    expect(ok.requests[0]!.messages).toEqual([
+      { role: "user", content: "first" },
+      { role: "user", content: "second" },
+    ]);
   });
 
   it("does not append an assistant message with empty content", async () => {
     const thread = createThreadState(tmp());
     const { provider } = script([fakeMessage([], "refusal")]);
-    const r = await turn(provider, "hi", { thread });
+    const r = await turn(provider, "hi", thread);
     expect(r.stopReason).toBe("refusal");
     expect(thread.messages).toEqual([{ role: "user", content: "hi" }]);
   });
