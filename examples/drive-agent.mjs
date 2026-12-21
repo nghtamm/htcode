@@ -158,7 +158,8 @@ function ask(question) {
 async function approve(id, { tool, input }) {
   let accepted = yes;
   if (!yes) {
-    const answer = await ask(`approve ${tool} ${short(input)}? [y/N] `);
+    // The whole input, not short(): a cut-off command could hide the part that matters.
+    const answer = await ask(`approve ${tool} ${JSON.stringify(input)}? [y/N] `);
     accepted = ["y", "yes"].includes(answer?.trim().toLowerCase());
   }
   // Anything but "accept" is a decline.

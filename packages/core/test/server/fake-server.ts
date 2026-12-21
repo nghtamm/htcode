@@ -43,6 +43,11 @@ const provider = providerFrom(async (req) => {
     const command = `sleep 300 # ${marker}`;
     return fakeMessage([toolUse("t1", "bash", { command })], "tool_use");
   }
+  if (scenario === "long-bash") {
+    if (n > 0) return fakeMessage([text("after the long command")], "end_turn");
+    const command = `echo ${"x".repeat(300)} && echo ${marker}`;
+    return fakeMessage([toolUse("t1", "bash", { command })], "tool_use");
+  }
   // "fix": read, edit, run the tests, then answer
   const steps = [
     fakeMessage(

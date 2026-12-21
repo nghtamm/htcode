@@ -133,6 +133,15 @@ describe("examples/drive-agent.mjs", () => {
     expect(m[2]).toBe(m[3]);
   });
 
+  it("shows the whole tool input in the approval question", { timeout: 30_000 }, async () => {
+    const r = await run(["--cwd", "project", "Run: long"], { scenario: "long-bash", stdin: "n\n" });
+    expect(r.code).toBe(0);
+    const question = r.stdout.split("\n").find((l) => l.startsWith("approve bash"))!;
+    expect(question.length).toBeGreaterThan(300);
+    expect(question).toContain(`${marker}`);
+    expect(r.stdout).toContain("declined");
+  });
+
   it("treats a closed stdin as a decline", { timeout: 30_000 }, async () => {
     const r = await run(["--cwd", "project", prompt], { scenario: "fix" });
     expect(r.code).toBe(0);
