@@ -154,7 +154,7 @@ htcode/
 
 ### 5.3 Two extension interfaces
 
-- `ModelProvider`: `stream(messages, tools, options)` returns a common event stream (text, tool_call, usage, stop) + `capabilities` (cache support, suitable file-edit tool type, token pricing). Early phase has only `AnthropicProvider`, without `capabilities`: that field is added with the second provider, after M7 (decided 2026-12-21).
+- `ModelProvider`: `stream(messages, tools, options)` returns a common event stream (`message_start` with usage, `text_delta`, then one complete `message` that holds the tool calls, usage and stop reason, since no tool may run before the message is complete) + `capabilities` (cache support, suitable file-edit tool type, token pricing). Early phase has only `AnthropicProvider`, without `capabilities`: that field is added with the second provider, after M7 (decided 2026-12-21).
 - `AgentAdapter`: start session, send turn, stream events, answer approval, interrupt, capabilities. Early phase has only the adapter for the self-written agent. Final phase adds adapters for Claude Code (Agent SDK), Codex (app-server), other agents (ACP). Idea borrowed from T3 Code.
 
 ### 5.4 Tools
