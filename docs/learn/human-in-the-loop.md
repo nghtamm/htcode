@@ -6,18 +6,37 @@ human-in-the-loop, approval, permission prompt, decline, deny by default, fail c
 
 ## Giải thích ngắn
 
-Tool ghi (`edit_file`, `bash`) làm thay đổi máy của người dùng, nên trước khi chạy, vòng lặp có thể hỏi người dùng qua một callback `requestApproval(call, signal)`. Chỗ hỏi nằm giữa hai sự kiện: `tool_call` (model đã đề nghị) và `tool_result` (kết quả cuối). Chỉ tool đã biết và có `readOnly: false` mới bị hỏi; tool chỉ đọc và tool không tồn tại thì không. Không có callback thì không hỏi gì cả, CLI chạy như M2.
-Từ chối KHÔNG phải ngoại lệ mà là một `tool_result` với `is_error: true` và nội dung `Declined by the user.` (kèm ` Reason: ...` nếu người dùng ghi lý do). Lý do: lịch sử phải giữ quy tắc mỗi `tool_use` có đúng một `tool_result`, và model cần đọc được lời từ chối để đổi hướng thay vì cả lượt bị sập. Vòng lặp vẫn tiếp tục.
-Mặc định là "không" (fail closed): chỉ giá trị có `decision` đúng bằng `"accept"` mới cho tool chạy. Callback ném lỗi, promise bị reject, trả `undefined`, `null` hay một hình dạng lạ như `{ decision: "yes" }` đều được coi là từ chối. `reason` không phải chuỗi thì bỏ qua.
-Trong lúc chờ người dùng, tín hiệu hủy phải cắt cuộc chờ ngay (callback có thể không bao giờ trả lời). Call đó nhận `Not executed: interrupted by the user` với status `interrupted`. Sau khi chờ xong còn phải kiểm tra `signal.aborted` một lần nữa: nếu "accept" đến cùng lúc với abort thì tool không được chạy. Listener `abort` được gỡ khi cuộc chờ kết thúc, và nếu callback reject muộn sau khi ta đã bỏ cuộc chờ thì lỗi đó được bắt, không để thành unhandled rejection.
-M5 sẽ thêm chế độ quyền (permission mode) và luật cho phép/từ chối theo mẫu, để không phải hỏi từng lần; callback này là chỗ cắm cho các luật đó.
+Ví dụ: model muốn chạy `bash` với `rm -rf build`. Trước khi chạy, vòng lặp hỏi người dùng qua callback `requestApproval(call, signal)`.
+
+Ai bị hỏi:
+
+- Chỉ tool đã biết và có `readOnly: false`.
+- Tool chỉ đọc và tool không tồn tại thì không bị hỏi.
+- Không có callback thì không hỏi gì, CLI chạy như M2.
+
+Khi người dùng từ chối:
+
+- Đó KHÔNG phải ngoại lệ, mà là một `tool_result` với `is_error: true` và nội dung `Declined by the user.` (thêm ` Reason: ...` nếu có lý do).
+- Mỗi `tool_use` vẫn có đúng một `tool_result`, và model đọc được lời từ chối để đổi hướng.
+- Vòng lặp tiếp tục.
+
+Mặc định là "không" (fail closed): chỉ `decision` đúng bằng `"accept"` mới cho tool chạy. Callback ném lỗi, reject, trả `undefined`, `null` hay `{ decision: "yes" }` đều là từ chối. `reason` không phải chuỗi thì bỏ qua.
+
+Khi người dùng dừng giữa lúc chờ:
+
+- Tín hiệu hủy cắt cuộc chờ ngay, vì callback có thể không bao giờ trả lời.
+- Call nhận `Not executed: interrupted by the user` với status `interrupted`.
+- Sau cuộc chờ phải kiểm tra `signal.aborted` lần nữa: "accept" đến cùng lúc với abort thì tool không chạy.
+- Listener `abort` được gỡ khi hết chờ, và reject muộn được bắt để không thành unhandled rejection.
+
+M5 sẽ thêm permission mode và luật theo mẫu; callback này là chỗ cắm cho chúng.
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts:63`: kiểu `ApprovalCall`, `ApprovalDecision`, `RequestApprovalFn`; `:94` `RunAgentOptions.requestApproval`.
-- `packages/core/src/agent/loop.ts:256`: chỉ tool đã biết, `readOnly: false` và có callback mới bị hỏi; `:261` kiểm tra lại `signal.aborted` sau khi chờ xong (accept cùng lúc abort thì không chạy); `:269` từ chối thành `tool_result` `is_error` với status `declined`.
-- `packages/core/src/agent/loop.ts:309`: `approve`: đua giữa câu trả lời và abort, `.catch` gắn ngay (reject muộn không thành unhandled), chỉ `decision === "accept"` mới cho chạy, `reason` không phải chuỗi hoặc chỉ toàn khoảng trắng thì bỏ qua, mọi thao tác đọc câu trả lời nằm trong khối bị bắt lỗi (getter ném lỗi cũng là từ chối), callback nhận bản sao `structuredClone` của input, gỡ listener trong `finally`.
-- `examples/drive-agent.mjs:158`: `approve` là phía client của việc duyệt: in tool và input, hỏi `y/N` trên terminal (`ask`, `:147`); chỉ `y`/`yes` là accept, stdin đóng là decline; `--yes` bỏ qua câu hỏi.
+- `packages/core/src/agent/loop.ts:64`: `ApprovalCall`, `ApprovalDecision`, `RequestApprovalFn`; `:95` `RunAgentOptions.requestApproval`.
+- `packages/core/src/agent/loop.ts:264`: chỉ tool đã biết, `readOnly: false`, có callback mới bị hỏi; `:269` kiểm tra lại `signal.aborted`; `:276` từ chối thành `tool_result` `is_error`, status `declined`.
+- `packages/core/src/agent/loop.ts:318`: `approve` đua giữa câu trả lời và abort, `.catch` gắn ngay, chỉ `"accept"` cho chạy, callback nhận bản sao `structuredClone` của input.
+- `examples/drive-agent.mjs:158`: phía client: in toàn bộ input, hỏi `y/N`; chỉ `y`/`yes` là accept, stdin đóng là decline.
 
 ## Tài liệu gốc
 
@@ -26,9 +45,9 @@ M5 sẽ thêm chế độ quyền (permission mode) và luật cho phép/từ ch
 
 ## Câu hỏi tự kiểm tra
 
-1. Vì sao từ chối là một `tool_result` có `is_error` chứ không phải ném ngoại lệ?
-2. Callback trả `{ decision: "yes" }` thì chuyện gì xảy ra, và vì sao thiết kế như vậy?
-3. "accept" đến cùng lúc với abort: vì sao phải kiểm tra `signal.aborted` lần nữa sau khi chờ?
+1. Vì sao từ chối là `tool_result` có `is_error` chứ không phải ngoại lệ?
+2. Callback trả `{ decision: "yes" }` thì chuyện gì xảy ra, và vì sao?
+3. "accept" đến cùng lúc với abort: vì sao phải kiểm tra `signal.aborted` lần nữa?
 
 ## Ngày học / mốc
 
