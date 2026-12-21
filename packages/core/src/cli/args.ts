@@ -1,11 +1,10 @@
+import { EFFORTS, type Effort } from "@htcode/protocol";
 import {
   DEFAULT_EFFORT,
   DEFAULT_MAX_COST_USD,
   DEFAULT_MAX_TURNS,
   DEFAULT_MODEL,
 } from "../agent/defaults.js";
-
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface CliOptions {
   prompt: string;
@@ -16,8 +15,6 @@ export interface CliOptions {
   maxCostUsd: number;
   debug: boolean;
 }
-
-const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
 export function parseArgs(argv: string[]): CliOptions | { error: string } {
   let cwd = process.cwd();

@@ -1,3 +1,4 @@
+import type { Effort } from "@htcode/protocol";
 import {
   costUsd,
   hasPricing,
@@ -84,7 +85,7 @@ export interface RunAgentOptions {
   prompt: string;
   model: string;
   maxTokens: number;
-  effort: "low" | "medium" | "high" | "xhigh" | "max";
+  effort: Effort;
   maxTurns: number;
   /** Stop before the next request once total cost reaches this. Needs a priced model. */
   maxCostUsd?: number;

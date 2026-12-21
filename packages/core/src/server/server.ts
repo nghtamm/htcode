@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   encodeMessage,
+  ERR_INTERNAL,
   ERR_INVALID_PARAMS,
   ERR_REFUSED,
   PROTOCOL_VERSION,
@@ -36,7 +37,6 @@ import { defaultTools } from "../tools/registry.js";
 import { asObject, type Tool } from "../tools/types.js";
 import { createTranslator, type NotifyFn } from "./translate.js";
 
-const ERR_INTERNAL = -32603;
 const SHUTDOWN_WAIT_MS = 2000;
 
 interface Thread {

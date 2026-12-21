@@ -1,6 +1,7 @@
 export const PROTOCOL_VERSION = 1;
 
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
 export type ApprovalPolicy = "ask" | "never"; // default "ask"
 export type ItemStatus = "in_progress" | "completed" | "failed" | "declined" | "interrupted";
 
@@ -35,6 +36,7 @@ export const ERR_INVALID_REQUEST = -32600;
 export const ERR_METHOD_NOT_FOUND = -32601;
 export const ERR_INVALID_PARAMS = -32602;
 export const ERR_REFUSED = -32000; // request refused in the current state
+export const ERR_INTERNAL = -32603;
 
 // client -> server requests: method -> params and result
 export interface ThreadStartParams {

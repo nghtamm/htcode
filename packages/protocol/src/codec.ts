@@ -1,4 +1,5 @@
 import {
+  EFFORTS,
   ERR_INVALID_PARAMS,
   ERR_INVALID_REQUEST,
   ERR_METHOD_NOT_FOUND,
@@ -73,8 +74,6 @@ function reqStr(p: Obj, field: string, notBlank = false): string {
   if (v === undefined) fail(field, "is required");
   return v;
 }
-
-const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
 function parseThreadStart(p: Obj): ThreadStartParams {
   const out: ThreadStartParams = { cwd: reqStr(p, "cwd") };
