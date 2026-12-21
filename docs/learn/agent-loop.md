@@ -14,14 +14,18 @@ Giới hạn lượt (`maxTurns`) chặn vòng lặp vô hạn và tốn tiền.
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts:75-201`: `runAgent` (vòng lặp `while` ở `:114`, chạy tool và gói `tool_result` ở `:171-196`, chạm giới hạn lượt ở `:199-200`).
+- `packages/core/src/agent/loop.ts:81-235`: `runAgent` (vòng lặp `while` ở `:143`, chạy tool và gói `tool_result` ở `:206-230`, chạm giới hạn lượt ở `:233-234`).
 - `packages/core/src/agent/system-prompt.ts:1`: `buildSystemPrompt`.
 
 ### Giới hạn chi phí và đóng `tool_use` mồ côi
 
-Ngoài `maxTurns`, `runAgent` có `maxCostUsd`: sau mỗi phản hồi, nếu tổng chi phí đã chạm trần mà vòng lặp còn định chạy tool và gửi request tiếp, nó dừng với `max_cost` (`loop.ts:165-169`). Nếu phản hồi vượt trần đã là `end_turn` (không còn tool để chạy) thì vẫn trả `end_turn` như thường. Model không có bảng giá thì ném lỗi ngay từ đầu, trước request đầu tiên (`loop.ts:76-80`).
+Ngoài `maxTurns`, `runAgent` có `maxCostUsd`: sau mỗi phản hồi, nếu tổng chi phí đã chạm trần mà vòng lặp còn định chạy tool và gửi request tiếp, nó dừng với `max_cost` (`loop.ts:195-203`). Nếu phản hồi vượt trần đã là `end_turn` (không còn tool để chạy) thì vẫn trả `end_turn` như thường. Model không có bảng giá thì ném lỗi ngay từ đầu, trước request đầu tiên (`loop.ts:82-86`).
 
 Khi dừng sớm (`max_tokens`, `refusal`, `other`, `max_cost`) mà phản hồi cuối có `tool_use`, lịch sử sẽ có `tool_use` mồ côi. Thay vì chạy tool, `closeDanglingToolUses` (`tool-pairing.ts:33`) thêm MỘT message `user` mới chứa `tool_result` với `is_error: true` và nội dung `Not executed: <lý do>`. Quy tắc: không bao giờ sửa hay xóa message cũ (làm vậy phá thinking đã giữ nguyên và prompt cache), chỉ nối thêm message mới. `findUnpairedToolUses` (`tool-pairing.ts:10`) liệt kê id `tool_use` chưa có kết quả, dùng để kiểm tra trong test.
+
+### Lịch sử nằm trong thread
+
+Lịch sử `messages`, tập file đã đọc và tổng token/chi phí không còn là biến cục bộ của `runAgent` mà nằm trong `ThreadState` (`thread-state.ts`). Nhờ vậy một server có thể gọi `runAgent` nhiều lần, mỗi lần một lượt người dùng, trên cùng một thread: model nhớ cuộc trò chuyện và `edit_file` vẫn biết file nào đã được đọc ở lượt trước. System prompt được dựng đúng một lần khi tạo thread, vì chỉ cần đổi một chữ là phần đầu của prompt thay đổi và prompt cache mất tác dụng. Trần chi phí `maxCostUsd` tính trên tổng của cả thread và được kiểm tra ngay đầu `runAgent` (`loop.ts:131-139`), trước khi thêm prompt mới vào lịch sử.
 
 ## Tài liệu gốc
 

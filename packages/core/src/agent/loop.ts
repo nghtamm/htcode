@@ -11,7 +11,7 @@ import {
 } from "@htcode/providers";
 import { createToolRegistry } from "../tools/registry.js";
 import type { Tool, ToolContext, ToolOutcome } from "../tools/types.js";
-import { buildSystemPrompt } from "./system-prompt.js";
+import { createThreadState, type ThreadState } from "./thread-state.js";
 import { closeDanglingToolUses } from "./tool-pairing.js";
 
 export type AgentEvent =
@@ -56,7 +56,10 @@ export interface AgentResult {
 export interface RunAgentOptions {
   provider: ModelProvider;
   tools: Tool[];
+  /** Used to start a new thread when `thread` is not given; ignored otherwise. */
   cwd: string;
+  /** History and totals that outlive this run. Without it the run gets a fresh thread. */
+  thread?: ThreadState;
   prompt: string;
   model: string;
   maxTokens: number;
@@ -82,7 +85,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     );
   }
   const registry = createToolRegistry(opts.tools);
-  const ctx: ToolContext = { cwd: opts.cwd, readFiles: new Set() };
+  const thread = opts.thread ?? createThreadState(opts.cwd);
+  const ctx: ToolContext = { cwd: thread.cwd, readFiles: thread.readFiles };
   // A throwing listener must not stop the run and leave a tool_use without its result.
   const safeEmit = (e: AgentEvent): void => {
     try {
@@ -91,15 +95,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       // listener errors are ignored
     }
   };
-  const system = buildSystemPrompt(opts.cwd);
-  const messages: MessageParam[] = [{ role: "user", content: opts.prompt }];
-  const totalUsage = {
-    input_tokens: 0,
-    output_tokens: 0,
-    cache_read_input_tokens: 0,
-    cache_creation_input_tokens: 0,
-  };
-  let totalCostUsd: number | null = 0;
+  const { messages, totalUsage } = thread;
   let finalText = "";
   let turns = 0;
 
@@ -109,7 +105,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     messages,
     finalText,
     totalUsage,
-    totalCostUsd,
+    totalCostUsd: thread.totalCostUsd,
     turns,
   });
 
@@ -119,7 +115,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     totalUsage.cache_read_input_tokens += usage.cache_read_input_tokens ?? 0;
     totalUsage.cache_creation_input_tokens += usage.cache_creation_input_tokens ?? 0;
     const turnCost = costUsd(opts.model, usage);
-    totalCostUsd = totalCostUsd === null || turnCost === null ? null : totalCostUsd + turnCost;
+    thread.totalCostUsd =
+      thread.totalCostUsd === null || turnCost === null ? null : thread.totalCostUsd + turnCost;
     safeEmit({
       type: "turn_usage",
       turn: turns,
@@ -127,10 +124,20 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       requestedModel: opts.model,
       usage,
       costUsd: turnCost,
-      totalCostUsd,
+      totalCostUsd: thread.totalCostUsd,
       incomplete,
     });
   };
+
+  // The cap covers the whole thread, so an earlier turn may already have used it up.
+  if (
+    opts.maxCostUsd !== undefined &&
+    thread.totalCostUsd !== null &&
+    thread.totalCostUsd >= opts.maxCostUsd
+  ) {
+    return finish("max_cost", "max_cost");
+  }
+  messages.push({ role: "user", content: opts.prompt });
 
   let raw = "";
   while (turns < opts.maxTurns) {
@@ -141,7 +148,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       for await (const ev of opts.provider.stream({
         model: opts.model,
         max_tokens: opts.maxTokens,
-        system,
+        system: thread.system,
         messages,
         tools: registry.definitions,
         output_config: { effort: opts.effort },
@@ -164,7 +171,9 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     recordUsage(response.model, response.usage, false);
 
     // Appended exactly as received: thinking blocks (with signature) and unknown types included.
-    messages.push({ role: "assistant", content: response.content });
+    // An empty assistant message is invalid for the API, so it is skipped.
+    if (response.content.length > 0)
+      messages.push({ role: "assistant", content: response.content });
     finalText = textOf(response.content);
     response.content.forEach((block, index) => {
       if (block.type === "text") safeEmit({ type: "assistant_text", index, text: block.text });
@@ -184,7 +193,11 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     if (uses.length === 0) return finish("other", raw);
 
     // The loop would continue here; stop first if the cost cap is reached.
-    if (opts.maxCostUsd !== undefined && totalCostUsd !== null && totalCostUsd >= opts.maxCostUsd) {
+    if (
+      opts.maxCostUsd !== undefined &&
+      thread.totalCostUsd !== null &&
+      thread.totalCostUsd >= opts.maxCostUsd
+    ) {
       closeDanglingToolUses(messages, "cost limit reached");
       return finish("max_cost", raw);
     }
