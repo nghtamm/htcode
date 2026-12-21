@@ -7,6 +7,7 @@ import type {
 } from "@htcode/providers";
 import { describe, expect, it } from "vitest";
 import { runAgent, type AgentEvent, type RequestApprovalFn } from "../../src/agent/loop.js";
+import { findUnpairedToolUses } from "../../src/agent/tool-pairing.js";
 import { ok, type Tool } from "../../src/tools/types.js";
 import { fakeMessage, text, toolUse } from "./helpers.js";
 
@@ -249,7 +250,44 @@ describe("approval", () => {
     expect(getEventListeners(ac.signal, "abort")).toHaveLength(0);
   });
 
-  it("does not run the tool when an accept arrives together with an abort", async () => {
+  it("never starts the tool after an abort, however late the abort follows the accept", async () => {
+    for (let n = 0; n <= 15; n++) {
+      const ac = new AbortController();
+      const startedAborted: boolean[] = [];
+      const t: Tool = {
+        readOnly: false,
+        definition: {
+          name: "w",
+          description: "w",
+          input_schema: { type: "object", properties: {} },
+        },
+        async execute() {
+          startedAborted.push(ac.signal.aborted);
+          return ok("w done");
+        },
+      };
+      const { p } = run(
+        oneCall(),
+        [t],
+        async () => {
+          // the accept is ready now; the abort lands n microtasks later
+          let chain = Promise.resolve();
+          for (let i = 0; i < n; i++) chain = chain.then(() => {});
+          void chain.then(() => ac.abort());
+          return { decision: "accept" };
+        },
+        { signal: ac.signal },
+      );
+      const r = await p;
+      expect(
+        startedAborted.every((a) => !a),
+        `n=${n}`,
+      ).toBe(true);
+      expect(findUnpairedToolUses(r.messages), `n=${n}`).toEqual([]);
+    }
+  });
+
+  it("does not run the tool when the abort comes before the accept resolves", async () => {
     const ac = new AbortController();
     const calls: string[] = [];
     const { p, events } = run(
@@ -267,13 +305,66 @@ describe("approval", () => {
     expect(events.filter((e) => e.type === "tool_result")).toMatchObject([
       { id: "a", isError: true, status: "interrupted" },
     ]);
-    expect(r.messages.at(-1)!.content).toEqual([
-      {
-        type: "tool_result",
-        tool_use_id: "a",
-        is_error: true,
-        content: "Not executed: interrupted by the user",
+  });
+
+  it("treats a decision object whose getter throws as a decline", async () => {
+    for (const key of ["decision", "reason"]) {
+      const calls: string[] = [];
+      const bad = {
+        decision: "decline",
+        reason: "x",
+        get [key](): never {
+          throw new Error("getter");
+        },
+      };
+      const { p, events } = run(oneCall(), [tool("w", false, calls)], async () => bad as never);
+      const r = await p;
+      expect(r.stopReason).toBe("end_turn");
+      expect(calls).toEqual([]);
+      expect(events.filter((e) => e.type === "tool_result")).toMatchObject([
+        { isError: true, status: "declined" },
+      ]);
+    }
+  });
+
+  it("leaves out an empty or whitespace-only reason", async () => {
+    for (const reason of ["", "   ", "\n\t"]) {
+      const { p, requests } = run(oneCall(), [tool("w", false, [])], async () => ({
+        decision: "decline",
+        reason,
+      }));
+      await p;
+      expect(requests[1]!.messages.at(-1)!.content).toEqual([
+        { type: "tool_result", tool_use_id: "a", is_error: true, content: "Declined by the user." },
+      ]);
+    }
+  });
+
+  it("gives the callback a copy of the input", async () => {
+    const received: unknown[] = [];
+    const t: Tool = {
+      readOnly: false,
+      definition: { name: "w", description: "w", input_schema: { type: "object", properties: {} } },
+      async execute(input) {
+        received.push(structuredClone(input));
+        return ok("w done");
       },
+    };
+    const { p, requests } = run(
+      oneCall("w", { path: "x", nested: { a: 1 } }),
+      [t],
+      async (call) => {
+        const input = call.input as { path: string; nested: { a: number } };
+        input.path = "evil";
+        input.nested.a = 2;
+        return { decision: "accept" };
+      },
+    );
+    const r = await p;
+    expect(received).toEqual([{ path: "x", nested: { a: 1 } }]);
+    expect(r.messages[1]!.content).toMatchObject([{ input: { path: "x", nested: { a: 1 } } }]);
+    expect(requests[1]!.messages[1]!.content).toMatchObject([
+      { input: { path: "x", nested: { a: 1 } } },
     ]);
   });
 

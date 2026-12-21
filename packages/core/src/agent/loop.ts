@@ -318,18 +318,23 @@ async function approve(
     onAbort = () => resolve(ABORTED);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
-  // The catch is attached right away, so a late rejection after an abandoned wait is handled.
-  const answer: Promise<unknown> = (async () =>
-    ask({ id: use.id, name: use.name, input: use.input }, signal))().catch(() => undefined);
+  // Everything that touches the callback or its answer is inside the wrapper, so a throwing
+  // getter is a decline too. The catch is attached right away: a late rejection after an
+  // abandoned wait is handled. The callback gets a copy, so it cannot change what runs.
+  const answer: Promise<"accept" | { content: string } | undefined> = (async () => {
+    const d = (await ask(
+      { id: use.id, name: use.name, input: structuredClone(use.input) },
+      signal,
+    )) as { decision?: unknown; reason?: unknown } | null | undefined;
+    if (d?.decision === "accept") return "accept" as const;
+    const reason = d?.decision === "decline" ? d.reason : undefined;
+    const why = typeof reason === "string" && reason.trim() !== "" ? ` Reason: ${reason}` : "";
+    return { content: `Declined by the user.${why}` };
+  })().catch(() => undefined);
   try {
     const d = await Promise.race([answer, aborted]);
     if (d === ABORTED || signal?.aborted) return "interrupted";
-    const decision = (d ?? {}) as { decision?: unknown; reason?: unknown };
-    if (decision.decision === "accept") return "accept";
-    const reason = decision.decision === "decline" ? decision.reason : undefined;
-    return {
-      content: "Declined by the user." + (typeof reason === "string" ? ` Reason: ${reason}` : ""),
-    };
+    return d ?? { content: "Declined by the user." };
   } finally {
     signal?.removeEventListener("abort", onAbort);
   }
