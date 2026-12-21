@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { getEventListeners } from "node:events";
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -222,7 +223,42 @@ describe("bash", () => {
     const pid = Number(r.content.split("\n")[0]);
     expect(Number.isInteger(pid)).toBe(true);
     await new Promise((res) => setTimeout(res, 200));
+    expect(() => process.kill(pid, 0)).toThrow();
     expect(pgrep("sleep 31.7")).toBe("");
+  });
+
+  // A descendant in its own session survives the group kill and keeps the pipes open,
+  // which opens the 1 s grace window. The afterEach pkill removes it.
+  const DETACHED = (marker: string) =>
+    `perl -e 'use POSIX; if (fork == 0) { POSIX::setsid(); exec "sleep", "${marker}" }'`;
+
+  it("does not report an interrupt for a command that already timed out", async () => {
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 700);
+    const r = await bashTool.execute(
+      { command: `${DETACHED("43.21")}; sleep 31.7`, timeout_ms: 300 },
+      { ...makeCtx(makeTmp()), signal: ac.signal },
+    );
+    expect(r.content).toContain("timed out");
+    expect(r.content).not.toContain("interrupted");
+    expect(r.interrupted).toBeUndefined();
+  });
+
+  it("does not report an interrupt for a command that killed itself", async () => {
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 500);
+    const r = await bashTool.execute(
+      { command: `${DETACHED("37.3")}; kill -9 $$` },
+      { ...makeCtx(makeTmp()), signal: ac.signal },
+    );
+    expect(r.content).not.toContain("interrupted");
+    expect(r.interrupted).toBeUndefined();
+  });
+
+  it("removes its abort listener after a normal run", async () => {
+    const ac = new AbortController();
+    await bashTool.execute({ command: "echo hi" }, { ...makeCtx(makeTmp()), signal: ac.signal });
+    expect(getEventListeners(ac.signal, "abort")).toHaveLength(0);
   });
 
   it("does not start the command when the signal is already aborted", async () => {

@@ -138,6 +138,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     });
   };
 
+  // The user's stop wins over the cost cap.
+  if (opts.signal?.aborted) return finish("interrupted", "interrupted");
   // The cap covers the whole thread, so an earlier turn may already have used it up.
   if (
     opts.maxCostUsd !== undefined &&
@@ -146,7 +148,6 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   ) {
     return finish("max_cost", "max_cost");
   }
-  if (opts.signal?.aborted) return finish("interrupted", "interrupted");
   messages.push({ role: "user", content: opts.prompt });
 
   let raw = "";
@@ -207,6 +208,11 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     const uses = response.content.filter(isToolUse);
     if (uses.length === 0) return finish("other", raw);
 
+    // The user's stop wins over the cost cap: answer every tool_use, run nothing.
+    if (opts.signal?.aborted) {
+      closeDanglingToolUses(messages, "interrupted by the user");
+      return finish("interrupted", "interrupted");
+    }
     // The loop would continue here; stop first if the cost cap is reached.
     if (
       opts.maxCostUsd !== undefined &&

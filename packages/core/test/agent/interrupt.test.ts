@@ -258,4 +258,63 @@ describe("interrupt", () => {
     const statuses = events.flatMap((e) => (e.type === "tool_result" ? [e.status] : []));
     expect(statuses).toEqual(["interrupted", "failed", "completed"]);
   });
+
+  it("lets the interrupt win over a used-up cost cap at the start", async () => {
+    const thread = createThreadState(process.cwd());
+    thread.totalCostUsd = 1;
+    const { provider, requests } = scripted([fakeMessage([text("x")], "end_turn")]);
+    const r = await run(provider, [], AbortSignal.abort(), {
+      thread,
+      model: "claude-haiku-5-5",
+      maxCostUsd: 0.5,
+    }).p;
+    expect(r.stopReason).toBe("interrupted");
+    expect(r.turns).toBe(0);
+    expect(r.messages).toEqual([]);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("lets the interrupt win over the cost cap after a tool_use response", async () => {
+    const ac = new AbortController();
+    const calls: string[] = [];
+    const provider: ModelProvider = {
+      async *stream(): AsyncGenerator<ModelStreamEvent> {
+        const message = fakeMessage([toolUse("a", "w1")], "tool_use");
+        yield { type: "message_start", model: message.model, usage: message.usage };
+        ac.abort();
+        yield { type: "message", message };
+      },
+    };
+    const r = await run(provider, [writeTool("w1", calls)], ac.signal, {
+      model: "claude-haiku-5-5",
+      maxCostUsd: 0.0000001,
+    }).p;
+    expect(r.stopReason).toBe("interrupted");
+    expect(calls).toEqual([]);
+    expect(r.messages.at(-1)!.content).toEqual([
+      { type: "tool_result", tool_use_id: "a", is_error: true, content: NOT_EXECUTED },
+    ]);
+  });
+
+  it("continues with fully paired history after an abort during tools", async () => {
+    const thread = createThreadState(process.cwd());
+    const ac = new AbortController();
+    const first = scripted([fakeMessage([toolUse("a", "w1"), toolUse("b", "w2")], "tool_use")]);
+    const r1 = await run(
+      first.provider,
+      [writeTool("w1", [], () => ac.abort()), writeTool("w2", [])],
+      ac.signal,
+      {
+        thread,
+      },
+    ).p;
+    expect(r1.stopReason).toBe("interrupted");
+    const second = scripted([fakeMessage([text("ok")], "end_turn")]);
+    const r2 = await run(second.provider, [], new AbortController().signal, {
+      thread,
+      prompt: "two",
+    }).p;
+    expect(r2.stopReason).toBe("end_turn");
+    expect(findUnpairedToolUses(second.requests[0]!.messages)).toEqual([]);
+  });
 });

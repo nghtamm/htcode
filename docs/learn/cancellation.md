@@ -14,9 +14,10 @@ Mỗi `tool_result` có `status`: `interrupted` nếu chính tool bị hủy gi�
 
 ## Trong code của mình
 
-- `packages/core/src/agent/loop.ts:78`: `RunAgentOptions.signal`; `:98` đưa signal vào `ToolContext`; `:149` signal đã abort từ đầu thì không gửi request, không nối prompt; `:169` truyền `{ signal }` cho provider.
-- `packages/core/src/agent/loop.ts:181`: stream ném lỗi mà `signal.aborted` thì ghi token `incomplete` rồi trả `interrupted` (không nối message dở dang).
-- `packages/core/src/agent/loop.ts:224`: batch chưa bắt đầu mà đã abort thì trả `notExecuted` (`:260`) thay vì chạy; `:238` ánh xạ `status` của `tool_result`; `:253` abort giữa batch cuối thì giữ kết quả, không gửi request tiếp.
+- `packages/core/src/agent/loop.ts:78`: `RunAgentOptions.signal`; `:98` đưa signal vào `ToolContext`; `:142` signal đã abort từ đầu thì không gửi request, không nối prompt (kiểm tra TRƯỚC trần chi phí: lệnh dừng của người dùng thắng); `:170` truyền `{ signal }` cho provider.
+- `packages/core/src/agent/loop.ts:212`: abort sau response có `tool_use` thì thắng trần chi phí: mọi `tool_use` được trả lời `Not executed: interrupted by the user` rồi trả `interrupted`.
+- `packages/core/src/agent/loop.ts:183`: stream ném lỗi mà `signal.aborted` thì ghi token `incomplete` rồi trả `interrupted` (không nối message dở dang).
+- `packages/core/src/agent/loop.ts:230`: batch chưa bắt đầu mà đã abort thì trả `notExecuted` (`:266`) thay vì chạy; `:244` ánh xạ `status` của `tool_result`; `:259` abort giữa batch cuối thì giữ kết quả, không gửi request tiếp.
 - `packages/core/src/tools/bash.ts:107`: signal đã abort thì không spawn; `:168` listener `abort` giết process group (`killGroup`) và chờ pipe đóng (`armGrace`); gỡ listener trong `finish` (`:157`).
 - `packages/core/src/tools/types.ts:8` `ToolContext.signal`, `:15` `ToolOutcome.interrupted`.
 

@@ -166,8 +166,8 @@ export const bashTool: Tool = {
         armGrace();
       }, timeoutMs);
       const onAbort = () => {
-        // Already exited on its own: only leftovers are being cleaned up, nothing was cut.
-        if (child.exitCode !== null) return;
+        // Already ended by itself (exit, signal, timeout, output cap): nothing was cut by the user.
+        if (child.exitCode !== null || child.signalCode !== null || timedOut || capped) return;
         interrupted = true;
         killGroup(child.pid);
         armGrace();
