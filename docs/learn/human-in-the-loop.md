@@ -15,7 +15,7 @@ M5 sẽ thêm chế độ quyền (permission mode) và luật cho phép/từ ch
 ## Trong code của mình
 
 - `packages/core/src/agent/loop.ts:63`: kiểu `ApprovalCall`, `ApprovalDecision`, `RequestApprovalFn`; `:94` `RunAgentOptions.requestApproval`.
-- `packages/core/src/agent/loop.ts:256`: chỉ tool đã biết, `readOnly: false` và có callback mới bị hỏi; `:261` kiểm tra lại `signal.aborted` sau khi chờ xong (accept cùng lúc abort thì không chạy); `:270` từ chối thành `tool_result` `is_error` với status `declined`.
+- `packages/core/src/agent/loop.ts:256`: chỉ tool đã biết, `readOnly: false` và có callback mới bị hỏi; `:261` kiểm tra lại `signal.aborted` sau khi chờ xong (accept cùng lúc abort thì không chạy); `:269` từ chối thành `tool_result` `is_error` với status `declined`.
 - `packages/core/src/agent/loop.ts:309`: `approve`: đua giữa câu trả lời và abort, `.catch` gắn ngay (reject muộn không thành unhandled), chỉ `decision === "accept"` mới cho chạy, `reason` không phải chuỗi thì bỏ qua, gỡ listener trong `finally`.
 
 ## Tài liệu gốc
