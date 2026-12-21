@@ -42,10 +42,10 @@ export function runStdioServer(opts: {
       gone = true;
       server
         .shutdown()
-        .then(flushed)
         .catch((e: unknown) => {
           console.error(`shutdown failed: ${e instanceof Error ? e.message : String(e)}`);
         })
+        .then(flushed)
         .then(resolve);
     };
 

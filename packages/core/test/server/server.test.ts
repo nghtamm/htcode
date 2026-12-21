@@ -374,7 +374,7 @@ describe("createServer", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("kills running bash commands on shutdown", async () => {
+  it("kills running bash commands on shutdown through the abort", async () => {
     const marker = "sleep 47.123";
     const alive = (): boolean => {
       try {
@@ -404,4 +404,44 @@ describe("createServer", () => {
       }
     }
   });
+
+  it("kills a bash command that ignores the abort, after the 2 s wait", async () => {
+    const alive = (): boolean => {
+      try {
+        execSync(`pgrep -f "[s]leep 48.456"`, { stdio: "ignore" });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    // Runs bash without the signal, so only killAllBashGroups() in shutdown can stop it.
+    const deaf: Tool = {
+      readOnly: true,
+      definition: {
+        name: "deaf_bash",
+        description: "bash that ignores the abort",
+        input_schema: { type: "object", properties: {} },
+      },
+      execute: (input, ctx) => bashTool.execute(input, { cwd: ctx.cwd, readFiles: ctx.readFiles }),
+    };
+    try {
+      const h = harness(
+        scriptedProvider([
+          fakeMessage([toolUse("toolu_d", "deaf_bash", { command: "sleep 48.456" })], "tool_use"),
+        ]),
+        [deaf],
+      );
+      const threadId = await h.startThread({ approvalPolicy: "never" });
+      h.call("turn/start", { threadId, text: "run" });
+      await vi.waitFor(() => expect(alive()).toBe(true));
+      await h.server.shutdown();
+      await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 5000 });
+    } finally {
+      try {
+        execSync(`pkill -9 -f "[s]leep 48.456"`, { stdio: "ignore" });
+      } catch {
+        // nothing to kill
+      }
+    }
+  }, 15000);
 });
