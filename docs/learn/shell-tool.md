@@ -6,15 +6,74 @@ bash tool, shell tool, subprocess, timeout, process group, SIGKILL, output trunc
 
 ## Giải thích ngắn
 
-Shell tool cho model chạy lệnh tùy ý (build, test, git...): rất mạnh nhưng cũng là tool nguy hiểm nhất, nên cần vài lớp bảo vệ.
-Timeout: lệnh có thể treo mãi (server, `sleep`, chờ input), nên luôn có timeout (mặc định 120 giây, tối đa 600 giây). Hết giờ thì kill, trả lỗi, vòng lặp agent không bị kẹt.
-Process group: `bash -c` có thể sinh ra con cháu (`sleep 100 &`). Chỉ kill bash thì con cháu sống tiếp và giữ pipe stdout mở, khiến tool chờ mãi. Vì vậy chạy với `detached: true` (tiến trình mới có group riêng) rồi `kill(-pid, SIGKILL)` để giết cả group, cả khi lệnh thoát bình thường lẫn khi timeout.
-Giới hạn output: output quá dài làm đầy context. Quá 30000 ký tự thì ghi bản đầy đủ ra file `.htcode/tool-output/...`, chỉ trả đầu (5000) và cuối (15000) kèm đường dẫn để model đọc tiếp bằng `read_file`.
-Không rò rỉ bí mật: lệnh do model sinh ra có thể chạy `env` rồi in ra. Child không được thừa hưởng biến `ANTHROPIC_*` (API key) từ tiến trình cha. Việc xóa biến này chỉ tránh lộ key một cách vô tình qua env: lệnh vẫn đọc được file (ví dụ `../.env`) hoặc env của tiến trình cha qua `ps` trên macOS; ranh giới thật sự là sandbox ở M5.
+### 1. Vì sao cần tool này
+
+Tool `bash` cho model chạy lệnh tùy ý: `npm test`, `git diff`, build... Nhờ nó, sau khi sửa `sum.js` model tự chạy test để biết mình sửa đúng chưa.
+
+Nó mạnh nhất và cũng nguy hiểm nhất, vì ta không biết trước model sẽ chạy lệnh gì. htcode có bốn lớp bảo vệ dưới đây.
+
+### 2. Timeout: lệnh có thể không bao giờ xong
+
+Model chạy `npm start`. Đó là server, nó chạy mãi, và vòng lặp agent đứng chờ mãi theo.
+
+Vì vậy mọi lệnh đều có hạn giờ: mặc định 120 giây, model có thể xin tối đa 600 giây. Hết giờ thì giết lệnh và trả lỗi, để model biết mà thử cách khác.
+
+### 3. Process group: giết cả họ, không chỉ giết cha
+
+Xét lệnh:
+
+```bash
+sleep 100 &
+```
+
+`bash` sinh ra tiến trình con `sleep` chạy nền, rồi kết thúc. Nếu chỉ giết `bash`:
+
+- `sleep` vẫn sống.
+- `sleep` vẫn giữ đầu ghi của stdout, nên phía htcode không thấy stdout đóng và chờ tiếp.
+
+Cách làm: chạy lệnh với `detached: true`, để `bash` và mọi con cháu nằm trong một **process group** riêng. Rồi `kill(-pid, SIGKILL)`: dấu trừ nghĩa là giết cả group.
+
+htcode giết group cả khi hết giờ lẫn khi lệnh kết thúc bình thường, để không sót tiến trình chạy nền.
+
+### 4. Output quá dài: ghi ra file
+
+`npm test` của một dự án lớn có thể in hàng trăm nghìn ký tự. Đưa hết cho model thì đầy context và tốn tiền.
+
+Khi output quá 30000 ký tự:
+
+- Bản đầy đủ được ghi vào `.htcode/tool-output/`.
+- Model chỉ nhận 5000 ký tự đầu, 15000 ký tự cuối và đường dẫn tới file.
+
+"Đầy đủ" cũng có giới hạn: output chạm 10 triệu ký tự thì lệnh bị giết, phần sau không được lưu.
+
+Vì sao không cắt bỏ hẳn phần giữa? Vì dòng lỗi quan trọng có thể nằm ở đó. Có file thì model dùng `read_file` đọc tiếp đúng đoạn cần. Phần cuối được giữ nhiều hơn vì các lệnh thường in tổng kết và lỗi ở cuối.
+
+Nếu không ghi được file, model vẫn nhận phần đầu, phần cuối và lý do.
+
+### 5. Không để lộ API key
+
+Tiến trình con thường thừa hưởng mọi biến môi trường của cha. Model chỉ cần chạy `env` là API key hiện ra trong output, rồi đi vào lịch sử và log.
+
+Vì vậy htcode xóa mọi biến `ANTHROPIC_*` trước khi chạy lệnh.
+
+Lớp này **chỉ chống lộ vô tình**. Lệnh vẫn có thể đọc file như `../.env`, hoặc xem môi trường của tiến trình cha qua `ps` trên macOS. Ranh giới thật sự là sandbox, sẽ làm ở M5.
+
+### Tóm lại
+
+- Lệnh nào cũng có hạn giờ.
+- Giết cả process group, không chỉ giết `bash`.
+- Output dài thì ghi ra file, đưa model phần đầu và phần cuối.
+- Không đưa API key cho tiến trình con.
 
 ## Trong code của mình
 
-- `packages/core/src/tools/bash.ts`: `buildEnv` (dòng 19), `killGroup` (28), `killAllBashGroups` (41, gọi khi Ctrl-C), `formatOutput` (45, ghi file lỗi thì vẫn trả đầu và cuối kèm lý do), `spill` (61), `bashTool` (71, `readOnly: false`).
+Tất cả nằm trong `packages/core/src/tools/bash.ts`:
+
+1. `packages/core/src/tools/bash.ts:71`: `bashTool`, `readOnly: false`. Dòng 119 chạy lệnh với `detached: true`.
+2. `packages/core/src/tools/bash.ts:163`: hẹn giờ timeout. Dòng 189 dọn tiến trình chạy nền khi lệnh kết thúc bình thường.
+3. `packages/core/src/tools/bash.ts:28`: `killGroup`. Dòng 41, `killAllBashGroups`, được gọi khi bấm Ctrl-C.
+4. `packages/core/src/tools/bash.ts:45`: `formatOutput` cắt output dài. Dòng 61, `spill`, ghi bản đầy đủ ra file.
+5. `packages/core/src/tools/bash.ts:19`: `buildEnv` xóa các biến `ANTHROPIC_*`.
 
 ## Tài liệu gốc
 

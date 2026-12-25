@@ -26,7 +26,7 @@ Plans: `docs/superpowers/plans/`. Do nothing outside the current milestone.
 ## Rules
 
 - **Language**: everything in English (code, comments, docs, specs, plans, harness) except `docs/learn/` (Vietnamese) and the historical M1 plan `docs/superpowers/plans/2026-12-03-m1-agent-loop.md` (left as is).
-- **Learning notebook**: when code touches an AI/agent concept not yet in `docs/learn/INDEX.md`, use the `teach-concept` skill to write the concept file BEFORE writing that code. Not for UI or boilerplate. After each concept, ask the author 2-3 self-check questions.
+- **Learning notebook**: when code touches an AI/agent concept not yet in `docs/learn/INDEX.md`, use the `teach-concept` skill to write the concept file BEFORE writing that code. Write and update every note in that skill's writing style (model: `docs/learn/streaming.md`). Not for UI or boilerplate. After each concept, ask the author 2-3 self-check questions.
 - **No built-in loops**: no Anthropic SDK Tool Runner, no `maxSteps`/`stopWhen` from any SDK. Write the loop yourself.
 - **Milestone scope**: no features beyond the current milestone. Non-goals are in spec section 2 (auto-mode, home-made sandbox, cloud/mobile, marketplace, ToolSearch, LSP, computer use, embeddings, whole-repo snapshots, more than 3 hook types, auto/dontAsk permission modes, multi-provider before the core is done).
 - **3-attempt limit**: at most 3 test-fix loops. If the 3rd still hits the same problem, stop, question the approach, write down what was tried and find another way.

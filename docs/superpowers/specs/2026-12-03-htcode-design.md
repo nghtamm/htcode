@@ -181,14 +181,14 @@ htcode/
 - Does not apply to UI and boilerplate (Electron, Vite, CSS config...).
 - Template for each `docs/learn/<concept>.md` file:
   - Keyword để tìm (search keywords, English)
-  - Giải thích ngắn (short explanation, 5-10 lines, Vietnamese)
+  - Giải thích ngắn (explanation in Vietnamese: numbered parts, one idea each, built around one concrete example, ending with a short recap)
   - Trong code của mình (in my code: path + line)
   - Tài liệu gốc (original docs, official first)
   - Câu hỏi tự kiểm tra (2-3 self-check questions)
   - Ngày học / mốc (date learned / milestone)
 - After each concept, Claude Code asks the author 2-3 short questions before moving on.
 - `INDEX.md` lists concepts in the order learned, with milestone.
-- Keep each file short. For more depth, follow the source link.
+- One note must be enough to understand the concept and answer its questions. The writing style is defined in the `teach-concept` skill; for more depth, follow the source link.
 
 ## 7. htcode repo harness
 
@@ -205,10 +205,10 @@ Minimal, for Claude Code only:
   - Language: English everywhere except `docs/learn/` (Vietnamese) and the historical M1 plan.
   - Git flow: one branch per module; merge only via the `merge-module` skill (real PR, all commits kept, ` (#N)` on the last commit, original timestamps kept).
 - `reviewer` agent (read-only, runs before each commit or at the end of each step): reads `git diff`, checks two things:
-  - **Rule compliance** (things hooks cannot catch because they need semantic understanding): does it go beyond the current milestone or touch the non-goals list; does each new AI concept have a file in `docs/learn/` with the right template; does the core have unit tests for error-prone parts; does the loop keep the invariant "every `tool_use` has a `tool_result`".
+  - **Rule compliance** (things hooks cannot catch because they need semantic understanding): does it go beyond the current milestone or touch the non-goals list; does each new AI concept have a file in `docs/learn/` with the right template and writing style; does the core have unit tests for error-prone parts; does the loop keep the invariant "every `tool_use` has a `tool_result`".
   - **Code quality**: logic bugs, error handling, naming, package boundaries (UI does not import `core` directly, only via `protocol`).
   - Returns a list of issues by severity, does not fix them.
-- `teach-concept` skill: defines the concept file template from section 6.
+- `teach-concept` skill: defines the concept file template and the writing style from section 6.
 - `merge-module` skill: the merge procedure (section 7 git flow).
 - **Hooks** (hard enforcement, not dependent on model compliance):
 

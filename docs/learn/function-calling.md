@@ -6,16 +6,89 @@ tool use, function calling, input_schema, tool_use, tool_result, is_error, tool_
 
 ## Giải thích ngắn
 
-Model không tự chạy gì cả. Ta khai báo tool trong `tools` gồm `name`, `description` và `input_schema` (JSON Schema của tham số). Model chỉ trả lời bằng ý định gọi tool.
-Khi muốn gọi, response có block `tool_use` {id, name, input} và `stop_reason: "tool_use"`.
-Code của mình chạy tool thật, rồi gửi lượt `user` tiếp theo chứa block `tool_result` {tool_use_id, content}. `tool_use_id` phải khớp `id` của block tool_use tương ứng.
-Nếu tool lỗi, vẫn trả `tool_result` với `is_error: true` và nội dung lỗi để model tự điều chỉnh, không ném lỗi làm sập vòng lặp.
-Một lượt assistant có thể chứa nhiều `tool_use`; tất cả `tool_result` tương ứng gửi chung trong một message `user`.
-Lặp lại đến khi `stop_reason` không còn là `tool_use`: đó chính là vòng lặp agent.
+### 1. Function calling là gì
+
+Model chỉ viết ra chữ, nó **không tự chạy được gì**. Function calling là cách để model nói "hãy chạy tool này với input này", còn code của mình mới là bên chạy thật.
+
+Giống như một người chỉ đường qua điện thoại: họ nói "mở ngăn kéo thứ hai", bạn mở và kể lại thấy gì, rồi họ nói bước tiếp theo.
+
+### 2. Bốn bước
+
+**Bước 1: khai báo tool.** Trong request, trường `tools` liệt kê các tool model được dùng:
+
+```json
+{
+  "name": "read_file",
+  "description": "Read a text file...",
+  "input_schema": {
+    "type": "object",
+    "properties": { "path": { "type": "string" } },
+    "required": ["path"]
+  }
+}
+```
+
+`input_schema` là JSON Schema, mô tả tool nhận những tham số nào.
+
+**Bước 2: model trả lời bằng ý định gọi tool.** Response có `stop_reason: "tool_use"` và block:
+
+```json
+{ "type": "tool_use", "id": "toolu_1", "name": "read_file", "input": { "path": "src/sum.js" } }
+```
+
+Lúc này chưa có file nào được đọc.
+
+**Bước 3: code của mình chạy tool.** Đọc `src/sum.js` thật trên máy.
+
+**Bước 4: gửi kết quả lại.** Thêm một message `user` vào lịch sử rồi gọi API lần nữa:
+
+```json
+{
+  "role": "user",
+  "content": [
+    { "type": "tool_result", "tool_use_id": "toolu_1", "content": "1  export function sum..." }
+  ]
+}
+```
+
+Lặp lại đến khi `stop_reason` không còn là `tool_use`. Đó chính là vòng lặp agent: xem `agent-loop.md`.
+
+### 3. `tool_use_id` để làm gì
+
+Nó nối kết quả với đúng lời gọi. Một câu trả lời có thể chứa nhiều `tool_use`, ví dụ đọc hai file:
+
+- `toolu_1`: đọc `src/sum.js`
+- `toolu_2`: đọc `test/sum.test.js`
+
+Ta gửi lại **một** message `user` chứa **cả hai** `tool_result`. Nhờ `tool_use_id`, model biết nội dung nào là của file nào.
+
+### 4. Tool bị lỗi thì sao
+
+Giả sử model đọc nhầm `src/summ.js`, file không tồn tại. Ta không ném exception làm sập vòng lặp, mà vẫn trả kết quả:
+
+```json
+{
+  "type": "tool_result",
+  "tool_use_id": "toolu_1",
+  "is_error": true,
+  "content": "Cannot read 'src/summ.js'..."
+}
+```
+
+Model đọc được lỗi và tự sửa, ví dụ liệt kê thư mục rồi đọc đúng tên. Nếu ném exception, model không bao giờ biết mình sai ở đâu.
+
+### Tóm lại
+
+- Model đề nghị, code của mình chạy.
+- Mỗi `tool_use` cần đúng một `tool_result` có cùng id.
+- Lỗi cũng là một kết quả, đánh dấu bằng `is_error: true`.
 
 ## Trong code của mình
 
-- `packages/providers/src/anthropic/types.ts:8`: `ToolDefinition`; `:6` `ToolUseBlock`; `:7` `ToolResultBlock`.
+1. `packages/providers/src/anthropic/types.ts:8`: `ToolDefinition` (bước 1). Dòng 6 là `ToolUseBlock` (bước 2), dòng 7 là `ToolResultBlock` (bước 4).
+2. `packages/core/src/tools/read-file.ts:8`: một tool thật, gồm phần khai báo và hàm `execute`.
+3. `packages/core/src/agent/loop.ts:369`: `runTool` chạy tool (bước 3) và biến exception thành kết quả lỗi.
+4. `packages/core/src/agent/loop.ts:287`: tạo block `tool_result`. Dòng 298 gửi mọi kết quả trong một message `user`.
 
 ## Tài liệu gốc
 

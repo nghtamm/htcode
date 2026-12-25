@@ -11,7 +11,7 @@ Read `git diff` (and `git diff --staged`), then check two things.
 ## 1. Rule compliance (what hooks cannot catch)
 
 - Does it go beyond the current milestone or touch the non-goals list (spec section 2)?
-- Does each new AI/agent concept have a file in `docs/learn/` with the right template (Keyword để tìm, Giải thích ngắn, Trong code của mình, Tài liệu gốc, Câu hỏi tự kiểm tra, Ngày học / mốc) and a row in `INDEX.md`?
+- Does each new AI/agent concept have a file in `docs/learn/` with the right template (Keyword để tìm, Giải thích ngắn, Trong code của mình, Tài liệu gốc, Câu hỏi tự kiểm tra, Ngày học / mốc) and a row in `INDEX.md`? Does each new or changed note follow the writing style in `.claude/skills/teach-concept/SKILL.md`?
 - Does the core have unit tests for the error-prone parts?
 - Does the loop keep the invariant "every `tool_use` has a `tool_result`"?
 - Is the agent loop hand-written, with no Tool Runner or `maxSteps`/`stopWhen`?
